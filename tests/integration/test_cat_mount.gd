@@ -295,3 +295,14 @@ func test_cat_ignores_call_while_ridden() -> void:
 	await _setup(Vector3(1.2, 0, 0))
 	await _mount_up()
 	assert_false(_cat.call_to(_player))
+
+
+func test_whistle_prompt_follows_call_ability_not_idle_state_only() -> void:
+	await _setup(Vector3(-25.0, 0.0, 0.0))
+	assert_true(_cat.call("_can_be_whistled"), "an idle cat can be whistled")
+	await _tap(&"call_mount")
+	assert_eq(_cat.state_machine.current_state_name, &"Called")
+	assert_false(_cat.call("_can_be_whistled"), "the call cooldown blocks a second whistle")
+	await wait_seconds(_cat.stats.call_cooldown + 0.3)
+	assert_eq(_cat.state_machine.current_state_name, &"Called", "the cat is still trotting over")
+	assert_true(_cat.call("_can_be_whistled"), "Called state must not hide the whistle hint")

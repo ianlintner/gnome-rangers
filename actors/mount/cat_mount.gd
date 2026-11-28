@@ -106,22 +106,27 @@ func _physics_process(delta: float) -> void:
 func _publish_prompt_state(mountable: bool) -> void:
 	var player := get_tree().get_first_node_in_group(PLAYER_GROUP) as Node3D
 	var in_range := mountable and player != null and can_be_mounted_by(player)
-	if mountable == _last_prompt_available and in_range == _last_prompt_in_range:
+	var whistlable := _can_be_whistled()
+	if whistlable == _last_prompt_available and in_range == _last_prompt_in_range:
 		return
-	_last_prompt_available = mountable
+	_last_prompt_available = whistlable
 	_last_prompt_in_range = in_range
-	EventBus.mount_prompt_changed.emit(mountable, in_range)
+	EventBus.mount_prompt_changed.emit(whistlable, in_range)
 
 
 # --- Calling ------------------------------------------------------------------------------
 
 
+## True when whistling would work now; distance is irrelevant.
+func _can_be_whistled() -> bool:
+	var available: bool = [&"Idle", &"Called"].has(state_machine.current_state_name)
+	return rider == null and _call_cooldown_left <= 0.0 and not health.is_dead() and available
+
+
 ## Whistle: the cat runs to `target` (default: the player). Returns false while ridden,
 ## fleeing, busy or on the call cooldown.
 func call_to(target: Node3D = null) -> bool:
-	if rider != null or _call_cooldown_left > 0.0 or health.is_dead():
-		return false
-	if not [&"Idle", &"Called"].has(state_machine.current_state_name):
+	if not _can_be_whistled():
 		return false
 	call_target = target if target != null else _find_player()
 	if call_target == null:

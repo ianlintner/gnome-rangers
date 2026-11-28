@@ -47,6 +47,7 @@ var _model_rest_position: Vector3 = Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _saved_collision_layer: int = 0
 var _saved_collision_mask: int = 0
+var _interaction_target: Interactable = null
 
 @onready var stamina: StaminaComponent = $Stamina
 @onready var health: HealthComponent = $Health
@@ -101,6 +102,17 @@ func _exit_tree() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_update_locomotion_blend()
+	_publish_interaction_target()
+
+
+## Announces the nearest interactable on change. The HUD listens for this instead
+## of polling the world, so a rest prompt appears just by walking into a ring.
+func _publish_interaction_target() -> void:
+	var target: Interactable = find_interactable()
+	if target == _interaction_target:
+		return
+	_interaction_target = target
+	EventBus.interaction_target_changed.emit(target)
 
 
 ## Raw movement input; x is right, y is back (Godot's get_vector convention).

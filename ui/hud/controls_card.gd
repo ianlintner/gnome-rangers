@@ -61,6 +61,7 @@ const MOUSE_BUTTON_GLYPHS := {
 @export var show_dismiss_hint: bool = true
 
 var _rows: Dictionary = {}
+var _dismissed: bool = false
 
 
 func _ready() -> void:
@@ -210,6 +211,9 @@ func layout_as_page() -> void:
 
 
 func dismiss() -> void:
+	if _dismissed:
+		return
+	_dismissed = true
 	if persist_on_dismiss:
 		var settings := Settings.new()
 		settings.load()
@@ -220,10 +224,11 @@ func dismiss() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not dismiss_on_confirm:
+	if not dismiss_on_confirm or not is_visible_in_tree():
 		return
 	for action: StringName in CONFIRM_ACTIONS:
 		if event.is_action_pressed(action):
+			# Do not consume the press: gameplay systems using _unhandled_input
+			# must still see the same confirm they used to dismiss the card.
 			dismiss()
-			get_viewport().set_input_as_handled()
 			return

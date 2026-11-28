@@ -40,6 +40,16 @@ static func config_path() -> String:
 	return _path
 
 
+## Removes a redirected test config so headless runs do not litter user://.
+## The player's real settings file is deliberately never removed here.
+static func discard_test_config(path: String = _path) -> void:
+	if path == DEFAULT_PATH:
+		return
+	var absolute: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(absolute):
+		DirAccess.remove_absolute(absolute)
+
+
 func save() -> bool:
 	var config := ConfigFile.new()
 	config.set_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)

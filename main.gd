@@ -350,6 +350,11 @@ func _find_player() -> Player:
 
 func quit_to_title() -> void:
 	get_tree().paused = false
+	# The HUD keeps PROCESS_MODE_ALWAYS, so a hidden card would still receive
+	# input on the title screen. Drop it without persisting seen_tutorial.
+	var card := first_run_card()
+	if card != null:
+		card.free()
 	_clear_level()
 	_clear_menu()
 	_hud.visible = false

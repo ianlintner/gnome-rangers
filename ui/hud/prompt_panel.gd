@@ -120,12 +120,15 @@ func reset() -> void:
 
 func _refresh() -> void:
 	var text := ""
-	if _fog_left > 0.0:
-		text = FOG
-	elif is_instance_valid(_interactable) and not _mounted:
+	var interaction_text := ""
+	if is_instance_valid(_interactable) and not _mounted:
 		var target: Interactable = _interactable as Interactable
 		if target != null and target.enabled:
-			text = target.prompt_text
+			interaction_text = target.prompt_text
+	if _fog_left > 0.0:
+		text = FOG
+	elif not interaction_text.is_empty():
+		text = interaction_text
 	elif _mount_in_range and not _mounted:
 		text = MOUNT
 	elif _mount_available and not _mounted:

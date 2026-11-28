@@ -87,3 +87,32 @@ func test_page_mode_neither_persists_nor_auto_dismisses() -> void:
 	var reloaded := Settings.new()
 	reloaded.load()
 	assert_false(reloaded.seen_tutorial)
+
+
+func test_hidden_card_ignores_stray_confirm() -> void:
+	var card: Control = CARD.instantiate() as Control
+	add_child_autofree(card)
+	card.hide()
+	card._unhandled_input(_confirm_event())
+	assert_false(card.is_queued_for_deletion(), "a hidden card must not save seen_tutorial")
+
+	var reloaded := Settings.new()
+	reloaded.load()
+	assert_false(reloaded.seen_tutorial)
+
+
+func test_visible_card_dismisses_without_consuming_confirm() -> void:
+	var card: Control = CARD.instantiate() as Control
+	add_child_autofree(card)
+	card._unhandled_input(_confirm_event())
+	assert_true(card.is_queued_for_deletion())
+	assert_false(
+		get_viewport().is_input_handled(), "_unhandled_input consumers need the same press"
+	)
+
+
+func _confirm_event() -> InputEventAction:
+	var event := InputEventAction.new()
+	event.action = &"interact"
+	event.pressed = true
+	return event

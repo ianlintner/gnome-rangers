@@ -17,6 +17,8 @@ const MAIN: PackedScene = preload("res://main.tscn")
 const DEFAULT_OUT: String = "~/lab/artifacts/playable-sweep/gnome-rangers/next/"
 ## Wall-clock safety net (ms) for any one "drive until" loop.
 const WALL_BUDGET_MS: int = 120000
+## Shared scratch config for all shots; removed before each boot and on exit.
+const SETTINGS_PATH: String = "user://capture_settings.cfg"
 const SHOTS: Dictionary = {
 	&"title_backdrop": &"_shot_title_backdrop",
 	&"first_run_controls": &"_shot_first_run_controls",
@@ -88,14 +90,16 @@ func _run() -> void:
 		BotInput.release_all()
 		if _failed:
 			break
+	Settings.discard_test_config(SETTINGS_PATH)
 	get_tree().quit(1 if _failed else 0)
 
 
 func _boot() -> void:
 	GameState.clear()
-	# Isolate capture runs from the developer's real settings file. A fresh path
-	# means the first-run card shows only when the shot asks for it.
-	Settings.configure_for_tests("user://capture_settings_%d.cfg" % Time.get_ticks_usec())
+	# Isolate capture runs from the developer's real settings file. A clean scratch
+	# config means the first-run card shows only when the shot asks for it.
+	Settings.discard_test_config(SETTINGS_PATH)
+	Settings.configure_for_tests(SETTINGS_PATH)
 	_viewport = SubViewport.new()
 	_viewport.size = SIZE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS

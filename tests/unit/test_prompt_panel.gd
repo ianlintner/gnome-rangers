@@ -47,6 +47,23 @@ func test_interactable_prompt_uses_prompt_text_and_clears() -> void:
 	assert_eq(panel.current_prompt(), "")
 
 
+func test_disabled_interactable_falls_through_to_other_prompts() -> void:
+	var panel := _make_panel()
+	var target := Interactable.new()
+	target.prompt_text = "Rest"
+	target.enabled = false
+	add_child_autofree(target)
+
+	EventBus.interaction_target_changed.emit(target)
+	EventBus.mount_prompt_changed.emit(true, true)
+	assert_eq(
+		panel.current_prompt(), PromptPanel.MOUNT, "a disabled target must not swallow the chain"
+	)
+
+	EventBus.mount_prompt_changed.emit(true, false)
+	assert_eq(panel.current_prompt(), PromptPanel.WHISTLE)
+
+
 func test_lock_prompt_appears_when_enemy_near_and_unlocked() -> void:
 	var panel := _make_panel()
 	EventBus.lock_candidate_changed.emit(true)
