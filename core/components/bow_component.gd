@@ -124,4 +124,5 @@ func fire(
 	draw_time = 0.0
 	_nock_left = data.nock_time
 	fired.emit(arrow, ratio)
+	EventBus.arrow_loose.emit(shooter)
 	return arrow

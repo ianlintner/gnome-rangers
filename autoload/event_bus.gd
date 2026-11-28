@@ -25,6 +25,15 @@ signal player_stamina_changed(current: float, maximum: float)
 signal mount_mounted
 signal mount_dismounted
 
+## Emitted when the cat is called to the player's side.
+signal cat_whistled
+
+## Emitted when the cat pounces or lunges at a target.
+signal cat_pounced
+
+## Emitted when a UI button is pressed; the action name selects confirm/back.
+signal ui_sound(action: StringName)
+
 ## Emitted when the mount's own health changes, for the small HUD bar.
 signal mount_health_changed(current: float, maximum: float)
 
@@ -46,6 +55,12 @@ signal actor_staggered(actor: Node)
 ## point, direction, weak-point flag and final damage.
 signal hit_feedback(info: DamageInfo)
 
+## Emitted when an attack starts, so one-shot swing SFX can react without polling actors.
+signal attack_swung(actor: Node)
+
+## Emitted when an arrow leaves the bow, for the loose/twang SFX.
+signal arrow_loose(shooter: Node)
+
 ## Emitted when the player starts or stops aiming the bow (camera and reticle hook).
 signal aim_changed(active: bool)
 
@@ -63,6 +78,12 @@ signal boss_engaged(boss: Node)
 
 ## Emitted when the boss's phase changes (1-based).
 signal boss_phase_changed(boss: Node, phase: int)
+
+## Emitted when a boss starts a ground slam, for the heavy impact SFX.
+signal boss_slam(boss: Node)
+
+## Emitted when a boss roars (phase transition or telegraph).
+signal boss_roar(boss: Node)
 
 ## Emitted when the boss dies and the arena should open again.
 signal boss_defeated(boss: Node)

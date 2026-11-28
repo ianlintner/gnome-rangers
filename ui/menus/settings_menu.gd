@@ -1,6 +1,6 @@
 extends MenuScreen
 ## Settings screen. Buttons cycle values; changes are saved immediately through
-## the shared [Settings] helper and applied to the audio bus.
+## the shared [Settings] helper and applied to the Master/Music/SFX buses.
 
 const TIER_LABELS: Array[String] = ["DEV", "HIGH", "ULTRA"]
 
@@ -18,6 +18,8 @@ func menu_actions() -> Array:
 		{&"text": "", &"action": &"invert_y"},
 		{&"text": "", &"action": &"fov"},
 		{&"text": "", &"action": &"master_volume"},
+		{&"text": "", &"action": &"music_volume"},
+		{&"text": "", &"action": &"sfx_volume"},
 		{&"text": "", &"action": &"quality_tier"},
 		{&"text": "Back", &"action": &"back"},
 	]
@@ -38,6 +40,7 @@ func option_labels() -> Array[String]:
 
 func _on_action_pressed(action: StringName) -> void:
 	if action == &"back":
+		EventBus.ui_sound.emit(&"ui_back")
 		menu_action.emit(action)
 		return
 	match action:
@@ -51,6 +54,10 @@ func _on_action_pressed(action: StringName) -> void:
 			settings.fov = _step(settings.fov, 50.0, 100.0, 5.0)
 		&"master_volume":
 			settings.master_volume = _step(settings.master_volume, 0.0, 1.0, 0.1)
+		&"music_volume":
+			settings.music_volume = _step(settings.music_volume, 0.0, 1.0, 0.1)
+		&"sfx_volume":
+			settings.sfx_volume = _step(settings.sfx_volume, 0.0, 1.0, 0.1)
 		&"quality_tier":
 			settings.quality_tier = (settings.quality_tier + 1) % TIER_LABELS.size()
 		_:
@@ -58,6 +65,7 @@ func _on_action_pressed(action: StringName) -> void:
 	settings.save()
 	settings.apply()
 	_refresh_labels()
+	EventBus.ui_sound.emit(&"ui_confirm")
 	menu_action.emit(&"settings_changed")
 
 
@@ -74,4 +82,6 @@ func _refresh_labels() -> void:
 	buttons()[2].text = "Invert Y: %s" % ("ON" if settings.invert_y else "OFF")
 	buttons()[3].text = "FOV: %d" % int(settings.fov)
 	buttons()[4].text = "Master volume: %d%%" % int(settings.master_volume * 100.0)
-	buttons()[5].text = "Quality: %s" % TIER_LABELS[clampi(settings.quality_tier, 0, 2)]
+	buttons()[5].text = "Music volume: %d%%" % int(settings.music_volume * 100.0)
+	buttons()[6].text = "SFX volume: %d%%" % int(settings.sfx_volume * 100.0)
+	buttons()[7].text = "Quality: %s" % TIER_LABELS[clampi(settings.quality_tier, 0, 2)]

@@ -132,6 +132,7 @@ func call_to(target: Node3D = null) -> bool:
 	if call_target == null:
 		return false
 	_call_cooldown_left = stats.call_cooldown
+	EventBus.cat_whistled.emit()
 	return state_machine.transition_to(&"Called") or state_machine.current_state_name == &"Called"
 
 
@@ -292,6 +293,7 @@ func request_pounce(target: Node3D) -> bool:
 	if not can_pounce(target):
 		return false
 	pounce_target = target
+	EventBus.cat_pounced.emit()
 	return state_machine.transition_to(&"Pounce")
 
 

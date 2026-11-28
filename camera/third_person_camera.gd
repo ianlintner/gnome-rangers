@@ -28,6 +28,8 @@ var invert_y: bool = false
 var lock_target: Node3D = null
 ## True while the bow is aimed: over-the-shoulder framing, lock-on framing is suspended.
 var aiming: bool = false
+## Current hit-shake offset magnitude (m), decayed every physics tick.
+var shake_strength: float = 0.0
 
 var _target: Node3D = null
 var _base_arm: float = 0.0
@@ -78,6 +80,24 @@ func _physics_process(delta: float) -> void:
 		look(-stick.x * speed, -stick.y * speed)
 	_ease_aim_framing(delta)
 	_apply_rotation()
+	decay_shake(delta)
+
+
+## Adds a brief positional shake. Larger requests win; the tuning clamps the magnitude.
+func shake(strength: float) -> void:
+	shake_strength = maxf(shake_strength, clampf(strength, 0.0, tuning.max_shake))
+
+
+## Decays the shake and jitters the camera slightly. Called from the physics tick;
+## separated out so tests can verify the decay without a running scene.
+func decay_shake(delta: float) -> void:
+	shake_strength *= exp(-tuning.shake_decay * delta)
+	if shake_strength < 0.0005:
+		shake_strength = 0.0
+		camera.position = Vector3.ZERO
+		return
+	var jitter := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0)
+	camera.position = jitter.normalized() * shake_strength
 
 
 ## Sets the node to follow and snaps the rig onto it.

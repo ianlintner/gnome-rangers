@@ -26,6 +26,8 @@ static var _path: String = DEFAULT_PATH
 @export var invert_y: bool = false
 @export_range(50.0, 100.0, 1.0) var fov: float = 70.0
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
+@export_range(0.0, 1.0, 0.01) var music_volume: float = 0.8
+@export_range(0.0, 1.0, 0.01) var sfx_volume: float = 0.9
 @export_range(0, 2, 1) var quality_tier: int = TIER_HIGH
 ## True once the first-run controls card has been dismissed.
 @export var seen_tutorial: bool = false
@@ -58,6 +60,8 @@ func save() -> bool:
 	config.set_value(SECTION_VIDEO, &"fov", fov)
 	config.set_value(SECTION_VIDEO, &"quality_tier", quality_tier)
 	config.set_value(SECTION_AUDIO, &"master_volume", master_volume)
+	config.set_value(SECTION_AUDIO, &"music_volume", music_volume)
+	config.set_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)
 	config.set_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
 	return config.save(_path) == OK
 
@@ -78,6 +82,10 @@ func load() -> bool:
 	master_volume = clampf(
 		float(config.get_value(SECTION_AUDIO, &"master_volume", master_volume)), 0.0, 1.0
 	)
+	music_volume = clampf(
+		float(config.get_value(SECTION_AUDIO, &"music_volume", music_volume)), 0.0, 1.0
+	)
+	sfx_volume = clampf(float(config.get_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)), 0.0, 1.0)
 	quality_tier = clampi(int(config.get_value(SECTION_VIDEO, &"quality_tier", quality_tier)), 0, 2)
 	seen_tutorial = bool(config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial))
 	return true
@@ -85,7 +93,14 @@ func load() -> bool:
 
 ## Applies audio/video settings immediately. Input and FOV values are read by their owners.
 func apply() -> void:
-	var bus_index: int = AudioServer.get_bus_index("Master")
-	if bus_index >= 0:
-		AudioServer.set_bus_volume_db(bus_index, linear_to_db(maxf(master_volume, 0.0001)))
-		AudioServer.set_bus_mute(bus_index, master_volume <= 0.0)
+	_set_bus_volume(&"Master", master_volume)
+	_set_bus_volume(&"Music", music_volume)
+	_set_bus_volume(&"SFX", sfx_volume)
+
+
+func _set_bus_volume(bus_name: StringName, volume: float) -> void:
+	var bus_index: int = AudioServer.get_bus_index(bus_name)
+	if bus_index < 0:
+		return
+	AudioServer.set_bus_volume_db(bus_index, linear_to_db(maxf(volume, 0.0001)))
+	AudioServer.set_bus_mute(bus_index, volume <= 0.0)

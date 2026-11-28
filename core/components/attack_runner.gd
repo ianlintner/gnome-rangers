@@ -74,6 +74,7 @@ func start(
 	_clip_drives_window = _clip_has_window(attack.animation_name)
 	_set_phase(Phase.WINDUP)
 	animation_requested.emit(attack.animation_name)
+	EventBus.attack_swung.emit(attacker)
 	if play_animation_directly and _has_clip(attack.animation_name):
 		_animation_player.play(attack.animation_name)
 	return true

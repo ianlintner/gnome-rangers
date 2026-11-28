@@ -128,6 +128,8 @@ func _on_runner_phase_changed(phase: AttackRunner.Phase) -> void:
 	var followup: AttackData = current_move.followup_attack
 	if followup == null or shockwave == null:
 		return
+	if String(current_move.id).contains("slam"):
+		EventBus.boss_slam.emit(self)
 	_close_shockwave()  # A previous slam's stray timer must never close this ring early.
 	shockwave.configure(followup, self)
 	shockwave.set_active(true)
@@ -192,6 +194,7 @@ func _on_phase_entered(phase: int, data: BossPhaseData) -> void:
 		current_move = null
 		_close_shockwave()
 		roar_started.emit()
+		EventBus.boss_roar.emit(self)
 		var transition := (
 			state_machine.get_node_or_null("PhaseTransition") as BossPhaseTransitionState
 		)

@@ -1988,6 +1988,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -283)
 
 [node name="AmbientLoop" type="AudioStreamPlayer" parent="." unique_id=356928562]
 stream = ExtResource("17_0l0gw")
+bus = &"Music"
 volume_db = -14.0
 autoplay = true
 

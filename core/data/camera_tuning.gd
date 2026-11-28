@@ -38,3 +38,9 @@ extends Resource
 @export var lock_on_extra_arm: float = 1.2
 ## Margin (m) the arm keeps from geometry.
 @export var collision_margin: float = 0.2
+
+@export_group("Shake")
+## Maximum positional shake offset (m) added after hit feedback.
+@export var max_shake: float = 0.16
+## Exponential decay rate (1/s) for hit shake.
+@export var shake_decay: float = 9.0

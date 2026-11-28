@@ -1,0 +1,93 @@
+class_name HitFeedback
+extends Node3D
+## Single per-level listener for [signal EventBus.hit_feedback]. Owns a small pool of spark
+## bursts, a brief emissive flash on the victim and a clamped nudge to the player camera.
+## It never touches health, timing or hit detection.
+
+const BURST_SCENE: PackedScene = preload("res://fx/hit_feedback/spark_burst.tscn")
+const POOL_SIZE: int = 10
+const SHAKE_PER_DAMAGE: float = 0.0035
+const SHAKE_MAX: float = 0.14
+const FLASH_SECONDS: float = 0.09
+
+## Last processed hit, exposed for tests and capture diagnostics.
+var last_hit_position: Vector3 = Vector3.ZERO
+var last_hit_amount: float = 0.0
+
+var _pool: Array[SparkBurst] = []
+var _cursor: int = 0
+var _flash_material: StandardMaterial3D = null
+
+
+func _ready() -> void:
+	if not EventBus.hit_feedback.is_connected(_on_hit_feedback):
+		EventBus.hit_feedback.connect(_on_hit_feedback)
+	for index: int in POOL_SIZE:
+		var burst: SparkBurst = BURST_SCENE.instantiate() as SparkBurst
+		add_child(burst)
+		_pool.append(burst)
+	_flash_material = StandardMaterial3D.new()
+	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flash_material.albedo_color = Color(1.0, 0.85, 0.6)
+	_flash_material.emission_enabled = true
+	_flash_material.emission = Color(1.0, 0.45, 0.15)
+	_flash_material.emission_energy_multiplier = 2.0
+
+
+func _exit_tree() -> void:
+	if EventBus.hit_feedback.is_connected(_on_hit_feedback):
+		EventBus.hit_feedback.disconnect(_on_hit_feedback)
+
+
+## Maps damage to a small, clamped camera shake. Falls back to the raw amount when a
+## synthetic DamageInfo has no final_amount set.
+static func shake_for_damage(amount: float) -> float:
+	return clampf(maxf(amount, 0.0) * SHAKE_PER_DAMAGE, 0.0, SHAKE_MAX)
+
+
+func _on_hit_feedback(info: DamageInfo) -> void:
+	last_hit_position = info.hit_position
+	last_hit_amount = info.final_amount
+	var damage: float = info.final_amount if info.final_amount > 0.0 else info.amount
+	if not _pool.is_empty():
+		var burst_position: Vector3 = info.hit_position
+		# The contact point can sit inside the target's collision shell; nudge the burst
+		# back towards the attacker so the sparks are not hidden inside the mesh.
+		if info.direction.length_squared() > 0.001:
+			burst_position -= info.direction.normalized() * 0.18
+		var burst: SparkBurst = _pool[_cursor]
+		_cursor = (_cursor + 1) % _pool.size()
+		burst.play(burst_position, damage)
+	_flash(info.target)
+	var camera_rig: ThirdPersonCamera = (
+		get_tree().get_first_node_in_group(&"player_camera") as ThirdPersonCamera
+	)
+	if camera_rig != null:
+		camera_rig.shake(shake_for_damage(damage))
+
+
+func _flash(target: Node) -> void:
+	if target == null or not is_instance_valid(target) or not target is Node3D:
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(target, meshes)
+	if meshes.is_empty():
+		return
+	var originals: Array[Material] = []
+	for mesh: MeshInstance3D in meshes:
+		originals.append(mesh.material_override)
+		mesh.material_override = _flash_material
+	var timer: SceneTreeTimer = get_tree().create_timer(FLASH_SECONDS, false)
+	timer.timeout.connect(
+		func() -> void:
+			for index: int in meshes.size():
+				if is_instance_valid(meshes[index]):
+					meshes[index].material_override = originals[index]
+	)
+
+
+func _collect_meshes(node: Node, output: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		output.append(node as MeshInstance3D)
+	for child: Node in node.get_children():
+		_collect_meshes(child, output)
