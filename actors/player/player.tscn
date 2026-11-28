@@ -1,4 +1,4 @@
-[gd_scene load_steps=46 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://actors/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://actors/player/player_stats.tres" id="2_stats"]
@@ -30,166 +30,12 @@
 [ext_resource type="Script" path="res://actors/player/states/mounted_aim_state.gd" id="m_MountedAim"]
 [ext_resource type="Script" path="res://actors/player/states/dismounting_state.gd" id="m_Dismounting"]
 [ext_resource type="Script" path="res://actors/player/states/knocked_off_state.gd" id="m_KnockedOff"]
+[ext_resource type="PackedScene" uid="uid://jg8wf4elxxsa" path="res://assets/characters/gnome_ranger/gnome_ranger.glb" id="25_model"]
+[ext_resource type="Script" path="res://actors/player/player_animator.gd" id="26_animator"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.3
 height = 1.0
-
-[sub_resource type="CapsuleMesh" id="body_mesh"]
-radius = 0.3
-height = 1.0
-
-[sub_resource type="StandardMaterial3D" id="cloak_mat"]
-albedo_color = Color(0.2627, 0.3255, 0.1647, 1)
-roughness = 0.85
-
-[sub_resource type="Animation" id="anim_idle"]
-resource_name = "idle"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_walk"]
-resource_name = "walk"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_run"]
-resource_name = "run"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_dodge"]
-resource_name = "dodge_roll"
-length = 0.6
-
-[sub_resource type="Animation" id="anim_ride"]
-resource_name = "ride"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_knocked_off"]
-resource_name = "knocked_off"
-length = 1.2
-
-[sub_resource type="Animation" id="anim_light_1"]
-resource_name = "attack_light_1"
-length = 0.47
-
-[sub_resource type="Animation" id="anim_light_2"]
-resource_name = "attack_light_2"
-length = 0.46
-
-[sub_resource type="Animation" id="anim_light_3"]
-resource_name = "attack_light_3"
-length = 0.64
-
-[sub_resource type="Animation" id="anim_heavy"]
-resource_name = "attack_heavy"
-length = 0.95
-
-[sub_resource type="AnimationLibrary" id="anim_lib"]
-_data = {
-&"attack_heavy": SubResource("anim_heavy"),
-&"attack_light_1": SubResource("anim_light_1"),
-&"attack_light_2": SubResource("anim_light_2"),
-&"attack_light_3": SubResource("anim_light_3"),
-&"dodge_roll": SubResource("anim_dodge"),
-&"idle": SubResource("anim_idle"),
-&"knocked_off": SubResource("anim_knocked_off"),
-&"ride": SubResource("anim_ride"),
-&"run": SubResource("anim_run"),
-&"walk": SubResource("anim_walk")
-}
-
-[sub_resource type="AnimationNodeAnimation" id="node_light_1"]
-animation = &"attack_light_1"
-
-[sub_resource type="AnimationNodeAnimation" id="node_light_2"]
-animation = &"attack_light_2"
-
-[sub_resource type="AnimationNodeAnimation" id="node_light_3"]
-animation = &"attack_light_3"
-
-[sub_resource type="AnimationNodeAnimation" id="node_heavy"]
-animation = &"attack_heavy"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_idle"]
-animation = &"idle"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_walk_f"]
-animation = &"walk"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_run_f"]
-animation = &"run"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_walk_r"]
-animation = &"walk"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_walk_l"]
-animation = &"walk"
-
-[sub_resource type="AnimationNodeAnimation" id="bp_walk_b"]
-animation = &"walk"
-
-[sub_resource type="AnimationNodeBlendSpace2D" id="locomotion"]
-blend_point_0/node = SubResource("bp_idle")
-blend_point_0/pos = Vector2(0, 0)
-blend_point_1/node = SubResource("bp_walk_f")
-blend_point_1/pos = Vector2(0, 0.5)
-blend_point_2/node = SubResource("bp_run_f")
-blend_point_2/pos = Vector2(0, 1)
-blend_point_3/node = SubResource("bp_walk_r")
-blend_point_3/pos = Vector2(0.5, 0)
-blend_point_4/node = SubResource("bp_walk_l")
-blend_point_4/pos = Vector2(-0.5, 0)
-blend_point_5/node = SubResource("bp_walk_b")
-blend_point_5/pos = Vector2(0, -0.5)
-min_space = Vector2(-1, -1)
-max_space = Vector2(1, 1)
-
-[sub_resource type="AnimationNodeAnimation" id="node_dodge"]
-animation = &"dodge_roll"
-
-[sub_resource type="AnimationNodeAnimation" id="node_ride"]
-animation = &"ride"
-
-[sub_resource type="AnimationNodeAnimation" id="node_knocked_off"]
-animation = &"knocked_off"
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_to_ride"]
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_from_ride"]
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_to_knocked"]
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_from_knocked"]
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_start"]
-advance_mode = 2
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_to_dodge"]
-
-[sub_resource type="AnimationNodeStateMachineTransition" id="t_from_dodge"]
-
-[sub_resource type="AnimationNodeStateMachine" id="anim_sm"]
-states/attack_heavy/node = SubResource("node_heavy")
-states/attack_heavy/position = Vector2(800, 250)
-states/attack_light_1/node = SubResource("node_light_1")
-states/attack_light_1/position = Vector2(400, 250)
-states/attack_light_2/node = SubResource("node_light_2")
-states/attack_light_2/position = Vector2(533, 250)
-states/attack_light_3/node = SubResource("node_light_3")
-states/attack_light_3/position = Vector2(666, 250)
-states/KnockedOff/node = SubResource("node_knocked_off")
-states/KnockedOff/position = Vector2(600, 400)
-states/Ride/node = SubResource("node_ride")
-states/Ride/position = Vector2(400, 400)
-states/Dodge/node = SubResource("node_dodge")
-states/Dodge/position = Vector2(600, 100)
-states/Locomotion/node = SubResource("locomotion")
-states/Locomotion/position = Vector2(400, 100)
-transitions = ["Start", "Locomotion", SubResource("t_start"), "Locomotion", "Dodge", SubResource("t_to_dodge"), "Dodge", "Locomotion", SubResource("t_from_dodge"), "Locomotion", "Ride", SubResource("t_to_ride"), "Ride", "Locomotion", SubResource("t_from_ride"), "Locomotion", "KnockedOff", SubResource("t_to_knocked"), "KnockedOff", "Locomotion", SubResource("t_from_knocked")]
-graph_offset = Vector2(0, 0)
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
@@ -206,19 +52,11 @@ shape = SubResource("body_shape")
 
 [node name="PlayerModel" type="Node3D" parent="."]
 
-[node name="Placeholder" type="MeshInstance3D" parent="PlayerModel"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
-mesh = SubResource("body_mesh")
-surface_material_override/0 = SubResource("cloak_mat")
+[node name="GnomeRanger" parent="PlayerModel" instance=ExtResource("25_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
-[node name="AnimationPlayer" type="AnimationPlayer" parent="PlayerModel"]
-libraries = {
-&"": SubResource("anim_lib")
-}
-
-[node name="AnimationTree" type="AnimationTree" parent="PlayerModel"]
-tree_root = SubResource("anim_sm")
-anim_player = NodePath("../AnimationPlayer")
+[node name="PlayerAnimator" type="Node" parent="."]
+script = ExtResource("26_animator")
 
 [node name="Stamina" type="Node" parent="."]
 script = ExtResource("4_stamina")
@@ -234,7 +72,7 @@ script = ExtResource("15_hitbox")
 
 [node name="AttackRunner" type="Node" parent="."]
 script = ExtResource("16_runner")
-animation_player_path = NodePath("../PlayerModel/AnimationPlayer")
+animation_player_path = NodePath("../PlayerModel/GnomeRanger/AnimationPlayer")
 
 [node name="Bow" type="Node" parent="."]
 script = ExtResource("17_bow")

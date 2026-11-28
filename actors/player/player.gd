@@ -19,6 +19,9 @@ const ANIM_NODES: Dictionary = {
 	&"MountedAim": &"Ride",
 	&"Dismounting": &"Ride",
 	&"KnockedOff": &"KnockedOff",
+	&"Aim": &"BowAim",
+	&"Stagger": &"HitReact",
+	&"Dead": &"Death",
 }
 
 ## Stats used by every state; tuned in `player_stats.tres`.
@@ -29,6 +32,9 @@ const ANIM_NODES: Dictionary = {
 @export var combat_stats: CombatStats
 ## Light chain, heavy and input buffer; tuned in `player_moveset.tres`.
 @export var moveset: MeleeMoveset
+## Visual-only lift of the model while mounted, so the gnome's hips rest on the saddle
+## (the seat origin is tuned for the old capsule). Collision and hit timing are untouched.
+@export var mounted_model_offset: Vector3 = Vector3(0.0, 0.5, 0.0)
 
 ## The camera rig movement is relative to, or null.
 var camera: ThirdPersonCamera = null
@@ -37,8 +43,8 @@ var mount: CatMount = null
 ## Direction (world, horizontal) a knock-off throws the rider; set before `KnockedOff`.
 var knock_off_direction: Vector3 = Vector3.ZERO
 
+var _model_rest_position: Vector3 = Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
-var _anim_playback: AnimationNodeStateMachinePlayback = null
 var _saved_collision_layer: int = 0
 var _saved_collision_mask: int = 0
 
@@ -51,7 +57,7 @@ var _saved_collision_mask: int = 0
 @onready var state_machine: StateMachine = $StateMachine
 @onready var lock_selector: LockOnSelector = $LockOnSelector
 @onready var model: Node3D = $PlayerModel
-@onready var anim_tree: AnimationTree = $PlayerModel/AnimationTree
+@onready var animator: PlayerAnimator = $PlayerAnimator
 
 
 func _ready() -> void:
@@ -74,8 +80,7 @@ func _ready() -> void:
 	hurtbox.damaged.connect(_on_damaged)
 	melee.animation_requested.connect(_on_attack_animation)
 	bow.draw_changed.connect(_on_draw_changed)
-	anim_tree.active = true
-	_anim_playback = anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+	animator.setup(model, stats)
 	state_machine.state_changed.connect(_on_state_changed)
 	state_machine.transition_to(&"Idle")
 	EventBus.player_respawned.connect(revive)
@@ -225,6 +230,8 @@ func find_mount() -> CatMount:
 ## state blends it onto the saddle. Called by [method CatMount.attach_rider].
 func begin_ride(cat: CatMount) -> void:
 	mount = cat
+	_model_rest_position = model.position
+	model.position = _model_rest_position + mounted_model_offset
 	_saved_collision_layer = collision_layer
 	_saved_collision_mask = collision_mask
 	collision_layer = 0
@@ -236,6 +243,8 @@ func begin_ride(cat: CatMount) -> void:
 ## Leaves the saddle: collisions return. The caller (dismount or knock-off state) picks
 ## the next state. Called by [method CatMount.detach_rider].
 func end_ride() -> void:
+	if mount != null:
+		model.position = _model_rest_position
 	mount = null
 	collision_layer = _saved_collision_layer
 	collision_mask = _saved_collision_mask
@@ -261,29 +270,17 @@ func fire_bow() -> Arrow:
 
 
 func _update_locomotion_blend() -> void:
-	var local: Vector3 = global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
-	var scale_speed: float = maxf(stats.sprint_speed, 0.01)
-	# BlendSpace2D axes: x = strafe right, y = forward (-Z) speed, both in [-1, 1].
-	anim_tree.set("parameters/Locomotion/blend_position", Vector2(local.x, -local.z) / scale_speed)
+	animator.set_velocity(global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z))
 
 
 func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
-	if _anim_playback == null or to_name == &"AttackLight" or to_name == &"AttackHeavy":
+	if to_name == &"AttackLight" or to_name == &"AttackHeavy":
 		return  # the attack runner requests the attack clip itself
-	var target: StringName = ANIM_NODES.get(to_name, &"Locomotion")
-	if not (anim_tree.tree_root as AnimationNodeStateMachine).has_node(target):
-		target = &"Locomotion"  # a rig without the clip falls back to locomotion
-	if _anim_playback.get_current_node() == target:
-		return
-	if _anim_playback.get_current_node() == &"Locomotion":
-		_anim_playback.travel(target)
-	else:
-		_anim_playback.start(target)  # attack nodes have no authored exits
+	animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))
 
 
 func _on_attack_animation(animation_name: StringName) -> void:
-	if _anim_playback != null and not animation_name.is_empty():
-		_anim_playback.start(animation_name)
+	animator.play_clip(animation_name)
 
 
 func _on_stamina_changed(current: float, maximum: float) -> void:
