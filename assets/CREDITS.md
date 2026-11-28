@@ -26,5 +26,21 @@ All CC0 (public domain dedication), downloaded at 1K from [Poly Haven](https://p
 
 ## Generated audio
 
-`audio/forest_ambient_loop.wav` is synthesised by `tools/audio/make_ambient_loop.py` (filtered noise,
-original work, CC-BY-4.0). It is a placeholder for a CC0 recording.
+All files below are original work synthesised locally by the checked-in stdlib scripts
+(deterministic seeds, no downloads, no paid generation) and licensed CC-BY-4.0.
+
+| Asset | Source | Notes |
+| --- | --- | --- |
+| `audio/forest_ambient_loop.wav` | `tools/audio/make_ambient_loop.py` | Filtered noise, CC-BY-4.0; placeholder for a CC0 recording. |
+| `audio/sfx/swing.wav` | `tools/audio/make_sfx.py` (seed 11) | Swept band-limited noise + tone. |
+| `audio/sfx/flesh_hit.wav` | `tools/audio/make_sfx.py` (seed 12) | Low thud + crack transient. |
+| `audio/sfx/armour_hit.wav` | `tools/audio/make_sfx.py` (seed 13) | Inharmonic ring + metallic transient. |
+| `audio/sfx/arrow_loose.wav` | `tools/audio/make_sfx.py` (seed 14) | Noise snap + short twang. |
+| `audio/sfx/arrow_impact.wav` | `tools/audio/make_sfx.py` (seed 15) | Sharp click + body thud. |
+| `audio/sfx/whistle.wav` | `tools/audio/make_sfx.py` (seed 16) | Gliding sine call for the cat. |
+| `audio/sfx/pounce.wav` | `tools/audio/make_sfx.py` (seed 17) | Noise rush + low growl. |
+| `audio/sfx/grukk_roar.wav` | `tools/audio/make_sfx.py` (seed 18) | Detuned saw + noise, soft-clipped. |
+| `audio/sfx/grukk_slam.wav` | `tools/audio/make_sfx.py` (seed 19) | Sub-bass boom + rumble. |
+| `audio/sfx/ui_confirm.wav` | `tools/audio/make_sfx.py` (seed 20) | Two-tone rising blip. |
+| `audio/sfx/ui_back.wav` | `tools/audio/make_sfx.py` (seed 21) | Descending blip. |
+

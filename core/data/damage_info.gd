@@ -12,6 +12,8 @@ var hit_stop_duration: float = 0.0
 var hit_stop_time_scale: float = 1.0
 ## The attacking actor, or null.
 var source: Node = null
+## The node that received the hit; VFX uses it for the brief victim flash.
+var target: Node = null
 ## Faction of the attacker (e.g. `player`, `enemy`); hurtboxes of the same faction ignore it.
 var faction: StringName = &""
 ## World-space contact point.

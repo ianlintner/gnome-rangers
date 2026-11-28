@@ -46,6 +46,8 @@ func _ready() -> void:
 	GameState.spawn_transform = _player_start.global_transform
 	if spawn_actors:
 		_spawn_actors()
+		var feedback: Node = preload("res://fx/hit_feedback/hit_feedback.tscn").instantiate()
+		add_child(feedback)
 	# Snapshot everything a tier may touch, including renderer-wide settings, so any tier can
 	# be restored exactly (HIGH -> DEV -> HIGH) and the overrides never outlive the level.
 	_baseline_environment = _world_environment.environment.duplicate() as Environment

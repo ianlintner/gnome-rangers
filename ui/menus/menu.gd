@@ -91,6 +91,7 @@ func _wire_focus_neighbours() -> void:
 
 
 func _on_action_pressed(action: StringName) -> void:
+	EventBus.ui_sound.emit(action)
 	menu_action.emit(action)
 
 

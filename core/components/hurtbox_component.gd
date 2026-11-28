@@ -74,6 +74,7 @@ func receive_damage(info: DamageInfo) -> bool:
 	if poise != null and poise.riposte_open:
 		amount *= poise.riposte_multiplier
 	info.final_amount = amount
+	info.target = actor
 	if health != null:
 		health.take_damage(amount)
 	if poise != null:
