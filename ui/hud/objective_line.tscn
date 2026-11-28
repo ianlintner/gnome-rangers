@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8v1objectiveline"]
+
+[ext_resource type="Script" path="res://ui/hud/objective_line.gd" id="1_line"]
+
+[node name="ObjectiveLine" type="Label"]
+script = ExtResource("1_line")

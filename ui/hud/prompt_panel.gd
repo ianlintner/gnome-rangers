@@ -1,0 +1,172 @@
+class_name PromptPanel
+extends PanelContainer
+
+## One-line context prompts. Every input comes from EventBus state; this panel
+## never inspects scene paths or polls gameplay nodes.
+##
+## Priority: timed fog note > interaction > mount > whistle > lock-on.
+
+const WHISTLE := "Whistle for your cat"
+const MOUNT := "Mount"
+const FOG := "The fog gate seals the arena"
+const LOCK := "Lock on"
+
+## Seconds the fog-gate note stays on screen after `boss_engaged`.
+@export var fog_prompt_duration: float = 6.0
+
+var _label: Label
+var _fog_left: float = 0.0
+var _mount_available: bool = false
+var _mount_in_range: bool = false
+var _mounted: bool = false
+var _lock_candidate: bool = false
+var _locked: bool = false
+var _interactable: Node = null
+
+
+func _ready() -> void:
+	_label = Label.new()
+	_label.name = "Prompt"
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_color_override("font_color", Palette.RIM_LIGHT)
+	add_child(_label)
+	var backing := StyleBoxFlat.new()
+	backing.bg_color = Palette.PANEL_BACKING
+	backing.border_color = Palette.LEATHER
+	backing.set_border_width_all(2)
+	backing.set_corner_radius_all(3)
+	add_theme_stylebox_override("panel", backing)
+	anchor_left = 0.5
+	anchor_right = 0.5
+	anchor_top = 1.0
+	anchor_bottom = 1.0
+	offset_left = -220.0
+	offset_right = 220.0
+	offset_top = -70.0
+	offset_bottom = -24.0
+
+	EventBus.interaction_target_changed.connect(_on_interaction_target_changed)
+	EventBus.mount_prompt_changed.connect(_on_mount_prompt_changed)
+	EventBus.mount_mounted.connect(_on_mount_mounted)
+	EventBus.mount_dismounted.connect(_on_mount_dismounted)
+	EventBus.lock_candidate_changed.connect(_on_lock_candidate_changed)
+	EventBus.lock_on_changed.connect(_on_lock_on_changed)
+	EventBus.boss_engaged.connect(_on_boss_engaged)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
+	EventBus.player_died.connect(reset)
+	GameState.run_reset.connect(reset)
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	if _fog_left <= 0.0:
+		return
+	_fog_left = maxf(_fog_left - delta, 0.0)
+	_refresh()
+
+
+func current_prompt() -> String:
+	return _label.text if _label != null else ""
+
+
+func is_prompt_visible() -> bool:
+	return visible
+
+
+## Direct state setters are also what the EventBus handlers call, so tests can
+## drive the panel without a live level.
+func set_interactable(interactable: Node) -> void:
+	_interactable = interactable if is_instance_valid(interactable) else null
+	_refresh()
+
+
+func set_mount_state(available: bool, in_range: bool) -> void:
+	_mount_available = available
+	_mount_in_range = in_range
+	_refresh()
+
+
+func set_mounted(mounted: bool) -> void:
+	_mounted = mounted
+	_refresh()
+
+
+func set_lock_candidate(available: bool) -> void:
+	_lock_candidate = available
+	_refresh()
+
+
+func set_locked(locked: bool) -> void:
+	_locked = locked
+	_refresh()
+
+
+func show_fog_prompt() -> void:
+	_fog_left = fog_prompt_duration
+	_refresh()
+
+
+func reset() -> void:
+	_fog_left = 0.0
+	_mount_available = false
+	_mount_in_range = false
+	_mounted = false
+	_lock_candidate = false
+	_locked = false
+	_interactable = null
+	_refresh()
+
+
+func _refresh() -> void:
+	var text := ""
+	var interaction_text := ""
+	if is_instance_valid(_interactable) and not _mounted:
+		var target: Interactable = _interactable as Interactable
+		if target != null and target.enabled:
+			interaction_text = target.prompt_text
+	if _fog_left > 0.0:
+		text = FOG
+	elif not interaction_text.is_empty():
+		text = interaction_text
+	elif _mount_in_range and not _mounted:
+		text = MOUNT
+	elif _mount_available and not _mounted:
+		text = WHISTLE
+	elif _lock_candidate and not _locked:
+		text = LOCK
+	if _label != null:
+		_label.text = text
+	visible = not text.is_empty()
+
+
+func _on_interaction_target_changed(interactable: Node) -> void:
+	set_interactable(interactable)
+
+
+func _on_mount_prompt_changed(available: bool, in_range: bool) -> void:
+	set_mount_state(available, in_range)
+
+
+func _on_mount_mounted() -> void:
+	set_mounted(true)
+
+
+func _on_mount_dismounted() -> void:
+	set_mounted(false)
+
+
+func _on_lock_candidate_changed(available: bool) -> void:
+	set_lock_candidate(available)
+
+
+func _on_lock_on_changed(target: Node) -> void:
+	set_locked(target != null)
+
+
+func _on_boss_engaged(_boss: Node) -> void:
+	show_fog_prompt()
+
+
+func _on_boss_defeated(_boss: Node) -> void:
+	reset()

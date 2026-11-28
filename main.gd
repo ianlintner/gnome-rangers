@@ -9,11 +9,13 @@ extends Node
 
 signal state_changed(state: StringName)
 
-enum State { TITLE, PLAYING, PAUSED, SETTINGS, DEAD, VICTORY }
+enum State { TITLE, PLAYING, PAUSED, SETTINGS, CONTROLS, DEAD, VICTORY }
 
 const TITLE_MENU: PackedScene = preload("res://ui/menus/title.tscn")
 const PAUSE_MENU: PackedScene = preload("res://ui/menus/pause.tscn")
 const SETTINGS_MENU: PackedScene = preload("res://ui/menus/settings.tscn")
+const CONTROLS_PAGE: PackedScene = preload("res://ui/menus/controls_page.tscn")
+const CONTROLS_CARD: PackedScene = preload("res://ui/hud/controls_card.tscn")
 const DEATH_MENU: PackedScene = preload("res://ui/menus/death.tscn")
 const VICTORY_MENU: PackedScene = preload("res://ui/menus/victory.tscn")
 const DEFAULT_LEVEL: PackedScene = preload("res://levels/rootfall_hollow/rootfall_hollow.tscn")
@@ -23,6 +25,7 @@ const STATE_NAMES: Dictionary = {
 	State.PLAYING: &"playing",
 	State.PAUSED: &"paused",
 	State.SETTINGS: &"settings",
+	State.CONTROLS: &"controls",
 	State.DEAD: &"dead",
 	State.VICTORY: &"victory",
 }
@@ -32,6 +35,7 @@ const NAME_STATES: Dictionary = {
 	&"paused": State.PAUSED,
 	&"pause": State.PAUSED,
 	&"settings": State.SETTINGS,
+	&"controls": State.CONTROLS,
 	&"dead": State.DEAD,
 	&"victory": State.VICTORY,
 }
@@ -40,9 +44,12 @@ const NAME_STATES: Dictionary = {
 @export var level_scene: PackedScene = DEFAULT_LEVEL
 ## Seconds for each half of the fade.
 @export_range(0.05, 1.0, 0.05) var fade_duration: float = 0.25
+## Set false for scripted captures that must show the game without the tutorial overlay.
+@export var show_first_run_tutorial: bool = true
 
 var _state: int = State.TITLE
 var _settings_return: int = State.TITLE
+var _controls_return: int = State.PAUSED
 var _menu: Control = null
 var _level: Node = null
 
@@ -145,8 +152,13 @@ func _on_menu_action(action: StringName) -> void:
 			continue_game()
 		&"settings":
 			open_settings(state_name())
+		&"controls":
+			open_controls(state_name())
 		&"back":
-			close_settings()
+			if _state == State.CONTROLS:
+				close_controls()
+			else:
+				close_settings()
 		&"resume":
 			resume()
 		&"quit_to_title":
@@ -190,6 +202,24 @@ func start_new_game() -> void:
 	GameState.reset_run()
 	_load_level()
 	_begin_play()
+	_show_first_run_card()
+
+
+## First New Game only: overlay the InputMap-derived card until any confirm key.
+func _show_first_run_card() -> void:
+	var settings := Settings.new()
+	settings.load()
+	if not show_first_run_tutorial:
+		return
+	if settings.seen_tutorial or _hud.get_node_or_null("ControlsCard") != null:
+		return
+	var card: ControlsCard = CONTROLS_CARD.instantiate() as ControlsCard
+	card.layout_as_hud_overlay()
+	_hud.add_child(card)
+
+
+func first_run_card() -> ControlsCard:
+	return _hud.get_node_or_null("ControlsCard") as ControlsCard
 
 
 func continue_game() -> void:
@@ -259,6 +289,21 @@ func close_settings() -> void:
 			_show_menu(TITLE_MENU, &"title")
 
 
+func open_controls(return_state: StringName) -> void:
+	_controls_return = _state_for_name(return_state)
+	_show_menu(CONTROLS_PAGE, &"controls")
+
+
+func close_controls() -> void:
+	if _state != State.CONTROLS:
+		return
+	match _controls_return:
+		State.PAUSED:
+			_show_menu(PAUSE_MENU, &"paused")
+		State.TITLE, _:
+			_show_menu(TITLE_MENU, &"title")
+
+
 ## Public entry point for tests and level scripts that drive death directly.
 func on_player_died() -> void:
 	_on_player_died()
@@ -305,6 +350,11 @@ func _find_player() -> Player:
 
 func quit_to_title() -> void:
 	get_tree().paused = false
+	# The HUD keeps PROCESS_MODE_ALWAYS, so a hidden card would still receive
+	# input on the title screen. Drop it without persisting seen_tutorial.
+	var card := first_run_card()
+	if card != null:
+		card.free()
 	_clear_level()
 	_clear_menu()
 	_hud.visible = false

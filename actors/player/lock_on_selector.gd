@@ -12,6 +12,7 @@ var current_target: Node3D = null
 var _current_lock: LockOnTarget = null
 var _los_lost_for: float = 0.0
 var _player: Player = null
+var _last_candidate: bool = false
 
 
 func _ready() -> void:
@@ -26,6 +27,18 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed(&"lock_switch_right"):
 		switch_target(-1)
 	tick(delta)
+	_publish_candidate_prompt()
+
+
+## Drives the HUD's "Lock on" hint from the same cone/LOS test used to lock.
+func _publish_candidate_prompt() -> void:
+	if _player == null:
+		return
+	var available := _current_lock == null and find_best_target() != null
+	if available == _last_candidate:
+		return
+	_last_candidate = available
+	EventBus.lock_candidate_changed.emit(available)
 
 
 ## Locks the nearest in-cone target, or releases when already locked.

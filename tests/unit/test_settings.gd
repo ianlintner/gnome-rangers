@@ -25,6 +25,7 @@ func test_defaults_are_sane() -> void:
 	assert_almost_eq(settings.fov, 70.0, 0.001)
 	assert_almost_eq(settings.master_volume, 1.0, 0.001)
 	assert_eq(settings.quality_tier, 1)
+	assert_false(settings.seen_tutorial)
 
 
 func test_settings_round_trip_to_user_settings_cfg() -> void:
@@ -35,6 +36,7 @@ func test_settings_round_trip_to_user_settings_cfg() -> void:
 	settings.fov = 82.0
 	settings.master_volume = 0.3
 	settings.quality_tier = 0
+	settings.seen_tutorial = true
 	assert_true(settings.save(), "save succeeded")
 	assert_true(FileAccess.file_exists(_path), "settings file exists")
 
@@ -46,6 +48,7 @@ func test_settings_round_trip_to_user_settings_cfg() -> void:
 	assert_almost_eq(loaded.fov, 82.0, 0.001)
 	assert_almost_eq(loaded.master_volume, 0.3, 0.001)
 	assert_eq(loaded.quality_tier, 0)
+	assert_true(loaded.seen_tutorial)
 
 
 func test_load_clamps_out_of_range_values() -> void:

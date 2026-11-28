@@ -76,5 +76,12 @@ signal checkpoint_rested(checkpoint: Node)
 ## `interactable` is null when nothing is in range.
 signal interaction_target_changed(interactable: Node)
 
+## Emitted by the mount when its prompt state changes. `available` means the cat can
+## be whistled from anywhere; `in_range` means it can be mounted right now.
+signal mount_prompt_changed(available: bool, in_range: bool)
+
+## Emitted by lock-on when a valid target enters or leaves range while unlocked.
+signal lock_candidate_changed(available: bool)
+
 ## Emitted when the run is won, for the victory screen.
 signal game_won

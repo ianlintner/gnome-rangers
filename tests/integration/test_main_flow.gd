@@ -4,6 +4,7 @@ extends GutTest
 
 const MAIN: PackedScene = preload("res://main.tscn")
 const PLAYER: PackedScene = preload("res://actors/player/player.tscn")
+const FIRST_RUN_CFG: String = "user://test_settings_first_run.cfg"
 
 var _main: Node = null
 
@@ -18,6 +19,8 @@ func after_each() -> void:
 	_main.free()
 	get_tree().paused = false
 	GameState.clear()
+	Settings.configure_for_tests(Settings.DEFAULT_PATH)
+	Settings.discard_test_config(FIRST_RUN_CFG)
 
 
 ## A minimal level holding the real player scene, drained so a respawn has work to do.
@@ -84,6 +87,34 @@ func test_settings_can_be_opened_from_title_and_pause() -> void:
 	assert_eq(_main.state_name(), &"paused")
 	assert_not_null(_main.current_menu(), "pause menu must be restored")
 	assert_eq(_main.current_menu().title_text(), "PAUSED")
+
+
+func test_pause_controls_page_opens_and_returns_to_pause() -> void:
+	_main.start_new_game()
+	_main.pause()
+	_main.open_controls(&"pause")
+	assert_eq(_main.state_name(), &"controls")
+	assert_not_null(_main.current_menu().get_node_or_null("Centre/ControlsCard"))
+	_main.close_controls()
+	assert_eq(_main.state_name(), &"paused")
+	assert_eq(_main.current_menu().title_text(), "PAUSED")
+
+
+func test_first_run_card_shows_once_and_persists_on_dismiss() -> void:
+	Settings.configure_for_tests(FIRST_RUN_CFG)
+	_main.start_new_game()
+	var card: ControlsCard = _main.first_run_card()
+	assert_not_null(card)
+	if card == null:
+		return
+	assert_true(card.auto_dismiss_enabled())
+	card.dismiss()
+	await get_tree().process_frame
+	var loaded := Settings.new()
+	assert_true(loaded.load())
+	assert_true(loaded.seen_tutorial)
+	_main.start_new_game()
+	assert_null(_main.first_run_card(), "card must not reappear after dismissal")
 
 
 func test_death_screen_appears_on_player_died() -> void:
@@ -158,6 +189,19 @@ func test_quit_to_title_clears_level_and_unpauses() -> void:
 	assert_eq(_main.state_name(), &"title")
 	assert_null(_main.level())
 	assert_false(get_tree().paused)
+
+
+func test_quit_to_title_dismisses_an_undismissed_first_run_card() -> void:
+	Settings.configure_for_tests(FIRST_RUN_CFG)
+	_main.start_new_game()
+	assert_not_null(_main.first_run_card())
+	_main.quit_to_title()
+	assert_eq(_main.state_name(), &"title")
+	assert_null(_main.first_run_card(), "stray confirm on the title must not dismiss a hidden card")
+
+	var settings := Settings.new()
+	assert_false(settings.load(), "backing out must not write a tutorial preference")
+	assert_false(settings.seen_tutorial, "backing out must not mark the tutorial seen")
 
 
 func test_fade_transition_runs_and_settles() -> void:
