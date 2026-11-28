@@ -24,6 +24,9 @@ var spawn_transform: Transform3D = Transform3D.IDENTITY
 ## Bosses and other world state watch this instead of being reset directly.
 var reset_token: int = 0
 
+## True from `reset_run` until `clear`; gating Continue needs a run to resume.
+var run_active: bool = false
+
 var _boss_defeated: bool = false
 
 
@@ -36,13 +39,25 @@ func set_checkpoint(checkpoint_node: Node, transform: Transform3D) -> void:
 
 ## Called on death: returns the player to the last rested checkpoint.
 func respawn_transform_for_player() -> Transform3D:
-	if checkpoint != null and checkpoint is Node3D:
+	if checkpoint != null and is_instance_valid(checkpoint) and checkpoint is Node3D:
 		return (checkpoint as Node3D).global_transform
 	return respawn_transform if respawn_transform != Transform3D.IDENTITY else spawn_transform
 
 
+## Drops the level-owned checkpoint node while keeping its transform, so a
+## Continue after Quit to title still knows where the player was.
+func detach_checkpoint() -> void:
+	checkpoint = null
+
+
+## True when a New Game or a checkpoint has created something to continue.
+func has_resume_point() -> bool:
+	return run_active or checkpoint != null
+
+
 ## Tells every listener to put the world back to its starting state.
 func reset_run() -> void:
+	run_active = true
 	_boss_defeated = false
 	reset_token += 1
 	run_reset.emit()
@@ -67,3 +82,4 @@ func clear() -> void:
 	spawn_transform = Transform3D.IDENTITY
 	reset_token = 0
 	_boss_defeated = false
+	run_active = false

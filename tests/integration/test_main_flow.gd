@@ -211,3 +211,54 @@ func test_fade_transition_runs_and_settles() -> void:
 	await get_tree().create_timer(0.5).timeout
 	assert_almost_eq(_main.fade_rect().color.a, 0.0, 0.01)
 	assert_false(_main.fade_rect().visible)
+
+
+func _backdrop() -> Node:
+	return _main.get_node_or_null("BackdropHost/MenuBackdrop")
+
+
+func test_title_shows_backdrop_freed_on_new_game() -> void:
+	assert_not_null(_backdrop(), "title opens over the Rootfall flyover")
+	_main.start_new_game()
+	assert_null(_backdrop(), "the flyover is freed when a run starts")
+	_main.quit_to_title()
+	assert_not_null(_backdrop(), "returning to the title restores the flyover")
+
+
+func test_continue_on_fresh_boot_does_not_start_a_run() -> void:
+	_main.continue_game()
+	assert_null(_main.level(), "Continue must not load a level without a resume point")
+	assert_eq(_main.state_name(), &"title")
+
+
+func test_continue_after_checkpoint_resumes_at_saved_transform() -> void:
+	_main.start_new_game()
+	var marker := Node3D.new()
+	add_child_autofree(marker)
+	marker.global_position = Vector3(6, 0, -18)
+	GameState.set_checkpoint(marker, marker.global_transform)
+	_main.quit_to_title()
+	var title: MenuScreen = _main.current_menu() as MenuScreen
+	var continue_button: Button = null
+	for button: Button in title.buttons():
+		if button.text.to_lower() == "continue":
+			continue_button = button
+	assert_not_null(continue_button)
+	assert_false(continue_button.disabled, "a checkpoint makes Continue available")
+	_main.continue_game()
+	assert_eq(_main.state_name(), &"playing")
+	var player: Player = _main.level().get_node("Player") as Player
+	assert_not_null(player)
+	assert_almost_eq(player.global_position.x, 6.0, 0.1)
+	assert_almost_eq(player.global_position.z, -18.0, 0.1)
+	assert_null(_backdrop())
+
+
+func test_death_and_victory_keep_the_frozen_world_no_backdrop() -> void:
+	_main.start_new_game()
+	_main.on_player_died()
+	assert_eq(_main.state_name(), &"dead")
+	assert_null(_backdrop(), "death shows the real level behind the scrim")
+	EventBus.boss_defeated.emit(null)
+	assert_eq(_main.state_name(), &"victory")
+	assert_null(_backdrop(), "victory shows the real level behind the scrim")

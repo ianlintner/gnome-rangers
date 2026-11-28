@@ -2,9 +2,13 @@
 
 [ext_resource type="Script" path="res://main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://ui/hud/hud.tscn" id="2_hud"]
+[ext_resource type="Script" path="res://ui/menus/menu_backdrop_host.gd" id="3_backdrop_host"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
+
+[node name="BackdropHost" type="Node" parent="."]
+script = ExtResource("3_backdrop_host")
 
 [node name="LevelHost" type="Node3D" parent="."]
 process_mode = 1

@@ -52,3 +52,7 @@ const STAMINA := BLANKET_OCHRE
 const MOUNT_HEALTH := CAT_SHEEN
 ## UI panel body colour (forest_shadow at 70 % alpha, the HUD backing).
 const PANEL_BACKING := Color(0.0784, 0.0980, 0.0667, 0.7)
+## Translucent scrim between a menu and the live/frozen world behind it.
+## Unlike PANEL_BACKING this never hides the world: the HUD keeps its opaque-ish
+## panel, menus only dim what is already on screen.
+const MENU_SCRIM := Color(0.0784, 0.0980, 0.0667, 0.45)

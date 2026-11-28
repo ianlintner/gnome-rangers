@@ -14,3 +14,9 @@ func menu_actions() -> Array:
 		{&"text": "Settings", &"action": &"settings"},
 		{&"text": "Quit", &"action": &"quit"},
 	]
+
+
+func action_enabled(action: StringName) -> bool:
+	if action == &"continue":
+		return GameState.has_resume_point()
+	return true
