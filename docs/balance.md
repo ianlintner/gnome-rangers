@@ -60,18 +60,31 @@ against the targets were `grukk_stats.tres` (`max_health = 600.0`), `grukk_phase
 (`speed_multiplier = 1.25`, `recovery_multiplier = 0.7`), the player's bow and melee attacks, and
 `pounce.tres`. Old → new: unchanged → unchanged for all of them.
 
-## Known stalls on cover (out of scope)
+## Known stalls on cover (fixed)
 
-Three more seeds were measured during the sweep and do **not** finish: `12345` (on foot 355.4 s
-incomplete, mounted 382.3 s incomplete), `777777` and `3141592` (on foot 355.4 s incomplete;
-their mounted runs finish in 108.6 s and 95.7 s). Idle deaths on those seeds are normal (22.0 s,
-20.5 s, 20.7 s).
+Seeds `12345`, `777777` and `3141592` used to stall: Grukk's straight-line `Approach` state walked
+head-on into arena cover and stayed pinned there (a trace of `12345` showed the position frozen at
+`(-3.82, -298.55)` from ~210 s to the budget; `777777` pinned at `(7.63, -303.25)`), so the fight
+never progressed. No `.tres` value can unstick a body pinned on scenery.
 
-This is not a balance miss. A trace of seed `12345` shows Grukk's position frozen at
-`(-3.82, -298.55)` from ~210 s to the end of the budget while the bot keeps circling at 5.5 m and
-landing no further hits: the boss's straight-line `Approach` state snags on arena cover, so the
-fight can no longer progress. Grukk's move-selection RNG decides whether that geometry occurs.
-Fixing it needs navigation or AI work, which this card's scope forbids (no AI changes or code-level
-mechanics changes), and no `.tres` value (health, damage, speed or cooldown) unsticks a body pinned
-on scenery. Left as a follow-up: give the boss a cover-aware approach or an unstick rule, then
-re-run the seed sweep.
+**Fix** (`actors/bosses/boss_base/states/approach_state.gd`): a bounded unstick rule. If the boss
+walks but covers under 25 % of the expected step for 0.4 s, it side-steps perpendicular to the
+target for 1.2 s (lengthening on consecutive stalls, switching side after four, or at once if the
+side-step is also blocked), then resumes the straight line. The stall state survives
+Approach/Attack re-entry, because a pinned boss alternates between them. Regression test:
+`tests/unit/test_boss_unstick.gd` (boss behind a wall must get past it; fails with the old code).
+
+| Seed | Plan | Before | After |
+| --- | --- | --- | --- |
+| 12345 | on foot | 355.4 s incomplete | 186.4 s victory |
+| 12345 | mounted | 382.3 s incomplete | 213.3 s victory |
+| 777777 | on foot | 355.4 s incomplete | 104.6 s victory |
+| 777777 | mounted | 108.6 s victory | 185.9 s victory |
+| 3141592 | on foot | 355.4 s incomplete | 104.6 s victory |
+| 3141592 | mounted | 95.7 s victory | 193.9 s victory |
+
+All fall inside the targets (on foot 90-300 s, mounted 60-240 s); idle deaths are unchanged
+(22.0 s, 20.5 s, 20.7 s). Default seed `20261126` after the fix: on foot 200.1 s, mounted
+140.9 s. Reproduce with
+`BOT_SEED=<seed> godot --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests/integration -gselect=test_bot_fight -gexit`
+and read the `FIGHT_METRICS` lines (explicit seeds skip the default-seed range gates).
