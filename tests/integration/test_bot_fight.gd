@@ -21,10 +21,13 @@ const WALL_BUDGET_MS: int = 60000
 var _main: GameFlow = null
 var _level: RootfallHollow = null
 var _bot: FightBot = null
+var _seed: int = SEED
 
 
 func before_each() -> void:
 	GameState.clear()
+	var override: String = OS.get_environment("BOT_SEED")
+	_seed = override.to_int() if override.is_valid_int() else SEED
 	BotClock.fast_forward()
 	_main = MAIN.instantiate() as GameFlow
 	add_child(_main)
@@ -69,9 +72,10 @@ func _wait_for_navigation() -> void:
 
 ## Seeds every RNG the fight uses, then hands the controls to a [FightBot].
 func _start_bot(plan: FightBot.Plan) -> void:
-	seed(SEED)
-	_level.boss.brain.set_seed(SEED)
+	seed(_seed)
+	_level.boss.brain.set_seed(_seed)
 	_bot = FightBot.new(_level, plan)
+	_bot.metrics.run_seed = _seed
 	_level.add_child(_bot)
 
 
@@ -111,6 +115,20 @@ func _story() -> String:
 	)
 
 
+## Prints exactly one metrics line per run, for `docs/balance.md` and CI logs.
+func _report_metrics() -> void:
+	print(_bot.metrics.summary_line())
+
+
+## Balance ranges are asserted on the committed default seed. An explicit `BOT_SEED`
+## run is a measurement pass over another seed, so it skips these default-seed gates.
+func _assert_duration(low: float, high: float, label: String) -> void:
+	if OS.get_environment("BOT_SEED") != "":
+		return
+	var m: FightMetrics = _bot.metrics
+	assert_between(m.duration(), low, high, "%s: %s" % [label, m.summary_line()])
+
+
 func _assert_victory() -> void:
 	var boss: BossBase = _level.boss
 	assert_true(boss.health.is_dead(), "Grukk is defeated" + _story())
@@ -126,7 +144,9 @@ func test_on_foot_bot_defeats_grukk() -> void:
 	_start_bot(FightBot.Plan.ON_FOOT)
 	watch_signals(EventBus)
 	var finished: bool = await _run_until(func() -> bool: return _bot.stage == FightBot.Stage.DONE)
+	_report_metrics()
 	assert_true(finished, "the fight ended within budget" + _story())
+	_assert_duration(90.0, 300.0, "on-foot duration")
 	_assert_victory()
 	assert_signal_emitted(EventBus, "boss_engaged")
 	assert_signal_emitted(EventBus, "boss_defeated")
@@ -138,7 +158,9 @@ func test_on_foot_bot_defeats_grukk() -> void:
 func test_mounted_bot_defeats_grukk() -> void:
 	_start_bot(FightBot.Plan.MOUNTED)
 	var finished: bool = await _run_until(func() -> bool: return _bot.stage == FightBot.Stage.DONE)
+	_report_metrics()
 	assert_true(finished, "the fight ended within budget" + _story())
+	_assert_duration(60.0, 240.0, "mounted duration")
 	_assert_victory()
 	assert_gt(_bot.mounts, 0, "the bot called and mounted the cat")
 	assert_gt(_bot.hits[&"pounce"], 0, "pounces landed")
@@ -150,7 +172,9 @@ func test_idle_bot_dies_and_respawns_at_the_checkpoint_with_grukk_reset() -> voi
 	var player: Player = _level.player
 	var boss: BossBase = _level.boss
 	var died: bool = await _run_until(func() -> bool: return _main.state_name() == &"dead")
+	_report_metrics()
 	assert_true(died, "Grukk killed the idle player" + _story())
+	_assert_duration(15.0, 60.0, "idle death duration")
 	assert_true(player.health.is_dead())
 	assert_eq(_main.current_menu().title_text(), "YOU WERE SQUASHED")
 	var checkpoint: Checkpoint = _level.get_node("Checkpoint") as Checkpoint
