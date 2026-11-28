@@ -53,6 +53,8 @@ var pounces: int = 0
 var mounts: int = 0
 ## Milestones with their game time, for readable failure messages.
 var journal: PackedStringArray = []
+## Game-time measurements for this run, printed by the test at the end of each fight.
+var metrics: FightMetrics = null
 
 var _path: PackedVector3Array = []
 var _path_index: int = 0
@@ -67,9 +69,12 @@ func _init(target_level: RootfallHollow, bot_plan: Plan) -> void:
 	level = target_level
 	plan = bot_plan
 	process_physics_priority = -100
+	metrics = FightMetrics.new(bot_plan)
 
 
 func _ready() -> void:
+	metrics.hits = hits  # Same Dictionary: the hit tallies stay live.
+	metrics.start()
 	player = level.player
 	boss = level.boss
 	cat = level.mount
@@ -80,6 +85,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	metrics.stop()
 	BotInput.release_all()
 
 
@@ -89,6 +95,7 @@ func note(text: String) -> void:
 
 func _physics_process(delta: float) -> void:
 	game_time += delta
+	metrics.tick(game_time)
 	input.begin_tick()
 	if stage == Stage.DONE or stage == Stage.STAND:
 		return
