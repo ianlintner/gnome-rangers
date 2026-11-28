@@ -1,6 +1,7 @@
 extends GutTest
 ## Every menu has a valid initial focus and a closed loop of focus neighbours,
-## so a gamepad can reach and activate every button without a mouse.
+## so a gamepad can reach and activate every button without a mouse. Disabled
+## actions (Continue before a run exists) are absent from that loop.
 
 const MENUS: Array[PackedScene] = [
 	preload("res://ui/menus/title.tscn"),
@@ -11,12 +12,37 @@ const MENUS: Array[PackedScene] = [
 ]
 
 
+func before_each() -> void:
+	GameState.clear()
+
+
+func after_each() -> void:
+	GameState.clear()
+
+
+func _focusable(menu: Control) -> Array[Button]:
+	var result: Array[Button] = []
+	for button: Button in menu.buttons():
+		if not button.disabled:
+			result.append(button)
+	return result
+
+
+func _button(menu: Control, label: String) -> Button:
+	for button: Button in menu.buttons():
+		if button.text.to_lower() == label.to_lower():
+			return button
+	return null
+
+
 func test_each_menu_grabs_focus_on_first_button() -> void:
 	for packed: PackedScene in MENUS:
 		var menu: Control = packed.instantiate() as Control
 		add_child_autofree(menu)
+		var focusable: Array[Button] = _focusable(menu)
+		assert_gt(focusable.size(), 0, menu.scene_file_path)
 		assert_not_null(get_viewport().gui_get_focus_owner(), menu.scene_file_path)
-		assert_eq(get_viewport().gui_get_focus_owner(), menu.first_button(), menu.scene_file_path)
+		assert_eq(get_viewport().gui_get_focus_owner(), focusable[0], menu.scene_file_path)
 		menu.free()
 
 
@@ -24,7 +50,7 @@ func test_each_menu_has_closed_focus_neighbour_loop() -> void:
 	for packed: PackedScene in MENUS:
 		var menu: Control = packed.instantiate() as Control
 		add_child_autofree(menu)
-		var buttons: Array[Button] = menu.buttons()
+		var buttons: Array[Button] = _focusable(menu)
 		assert_gt(buttons.size(), 1, menu.scene_file_path)
 		for i: int in range(buttons.size()):
 			var current: Button = buttons[i]
@@ -37,7 +63,10 @@ func test_each_menu_has_closed_focus_neighbour_loop() -> void:
 			var next: Node = menu.get_node_or_null(down)
 			assert_not_null(next, "%s resolves %s" % [menu.scene_file_path, down])
 			assert_true(next is Button, "%s neighbour is a button" % menu.scene_file_path)
-		# A full walk visits every button exactly once.
+			assert_false(
+				(next as Button).disabled, "%s neighbour is enabled" % menu.scene_file_path
+			)
+		# A full walk visits every focusable button exactly once.
 		var visited: Array[Button] = []
 		var cursor: Button = buttons[0]
 		for _i: int in range(buttons.size()):
@@ -45,6 +74,55 @@ func test_each_menu_has_closed_focus_neighbour_loop() -> void:
 			visited.append(cursor)
 			cursor = menu.get_node(cursor.focus_neighbor_bottom) as Button
 		assert_eq(cursor, buttons[0], "%s focus loop closes" % menu.scene_file_path)
+		menu.free()
+
+
+func test_title_continue_disabled_on_fresh_boot() -> void:
+	var menu: Control = (MENUS[0] as PackedScene).instantiate() as Control
+	add_child_autofree(menu)
+	var continue_button: Button = _button(menu, "Continue")
+	assert_not_null(continue_button)
+	assert_true(continue_button.disabled, "no run to resume on a fresh boot")
+	assert_eq(continue_button.focus_mode, Control.FOCUS_NONE)
+	assert_eq(get_viewport().gui_get_focus_owner(), _button(menu, "New Game"))
+
+
+func test_title_continue_enabled_after_a_run_with_a_checkpoint() -> void:
+	var marker := Node3D.new()
+	add_child_autofree(marker)
+	marker.global_position = Vector3(2, 0, -7)
+	GameState.reset_run()
+	GameState.set_checkpoint(marker, marker.global_transform)
+	var menu: Control = (MENUS[0] as PackedScene).instantiate() as Control
+	add_child_autofree(menu)
+	assert_false(_button(menu, "Continue").disabled, "checkpoint can be resumed")
+
+
+func test_focus_loop_skips_disabled_continue() -> void:
+	var menu: Control = (MENUS[0] as PackedScene).instantiate() as Control
+	add_child_autofree(menu)
+	var continue_button: Button = _button(menu, "Continue")
+	var start: Button = _button(menu, "New Game")
+	var cursor: Button = start
+	var visited: Array[Button] = []
+	for _i: int in range(3):
+		assert_false(visited.has(cursor), "focus loop repeats early")
+		visited.append(cursor)
+		assert_ne(cursor, continue_button, "disabled Continue never owns focus")
+		cursor = menu.get_node(cursor.focus_neighbor_bottom) as Button
+	assert_eq(cursor, start, "focus wraps past the disabled Continue button")
+
+
+func test_menu_scrim_is_translucent() -> void:
+	for packed: PackedScene in MENUS:
+		var menu: Control = packed.instantiate() as Control
+		add_child_autofree(menu)
+		var scrim: ColorRect = menu.get_node_or_null("Scrim") as ColorRect
+		assert_not_null(scrim, "%s scrim exists" % menu.scene_file_path)
+		if scrim == null:
+			continue
+		assert_true(scrim.color.a > 0.0, "%s scrim dims the world" % menu.scene_file_path)
+		assert_true(scrim.color.a < 1.0, "%s scrim shows the world" % menu.scene_file_path)
 		menu.free()
 
 

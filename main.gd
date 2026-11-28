@@ -223,8 +223,13 @@ func first_run_card() -> ControlsCard:
 
 
 func continue_game() -> void:
+	if not GameState.has_resume_point():
+		return
 	if _level == null:
 		_load_level()
+		var player: Player = _find_player()
+		if player != null:
+			player.global_transform = GameState.respawn_transform_for_player()
 	_begin_play()
 
 
@@ -243,6 +248,8 @@ func install_level(node: Node) -> void:
 
 
 func _clear_level() -> void:
+	# The checkpoint belongs to the level being freed; keep its transform only.
+	GameState.detach_checkpoint()
 	if _level != null:
 		_level.free()
 		_level = null

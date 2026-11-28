@@ -23,11 +23,23 @@ func menu_actions() -> Array:
 	return []
 
 
+## Per-action enabled hook. Subclasses can keep an action visible but unfocusable
+## (Continue without a run). Disabled buttons never enter the focus loop.
+func action_enabled(_action: StringName) -> bool:
+	return true
+
+
+## The layer between the menu and whatever is behind it (flyover or frozen level).
+func scrim_color() -> Color:
+	return Palette.MENU_SCRIM
+
+
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var backing := ColorRect.new()
-	backing.color = Palette.PANEL_BACKING
+	backing.name = "Scrim"
+	backing.color = scrim_color()
 	backing.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(backing)
 
@@ -66,28 +78,40 @@ func _ready() -> void:
 		button.name = "Action%d" % i
 		button.text = String(data.get(&"text", ""))
 		button.custom_minimum_size = Vector2(320.0, 44.0)
-		button.focus_mode = Control.FOCUS_ALL
 		var action: StringName = StringName(data.get(&"action", &""))
+		var enabled: bool = action_enabled(action)
+		button.disabled = not enabled
+		button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 		button.pressed.connect(_on_action_pressed.bind(action))
 		_list.add_child(button)
 		_buttons.append(button)
 	_wire_focus_neighbours()
-	if not _buttons.is_empty():
-		_buttons[0].grab_focus()
+	var focusable: Array[Button] = _focusable_buttons()
+	if not focusable.is_empty():
+		focusable[0].grab_focus()
 
 
 func _wire_focus_neighbours() -> void:
-	var count: int = _buttons.size()
+	var buttons: Array[Button] = _focusable_buttons()
+	var count: int = buttons.size()
 	if count == 0:
 		return
 	for i: int in range(count):
-		var button: Button = _buttons[i]
-		var previous: Button = _buttons[(i - 1 + count) % count]
-		var following: Button = _buttons[(i + 1) % count]
+		var button: Button = buttons[i]
+		var previous: Button = buttons[(i - 1 + count) % count]
+		var following: Button = buttons[(i + 1) % count]
 		button.focus_neighbor_left = get_path_to(previous)
 		button.focus_neighbor_right = get_path_to(following)
 		button.focus_neighbor_top = button.focus_neighbor_left
 		button.focus_neighbor_bottom = button.focus_neighbor_right
+
+
+func _focusable_buttons() -> Array[Button]:
+	var result: Array[Button] = []
+	for button: Button in _buttons:
+		if not button.disabled:
+			result.append(button)
+	return result
 
 
 func _on_action_pressed(action: StringName) -> void:

@@ -1,0 +1,23 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://ui/menus/menu_backdrop.gd" id="1_backdrop"]
+
+[node name="MenuBackdrop" type="CanvasLayer"]
+layer = -10
+script = ExtResource("1_backdrop")
+
+[node name="ViewportContainer" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+stretch = true
+
+[node name="Viewport" type="SubViewport" parent="ViewportContainer"]
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="FlyoverCamera" type="Camera3D" parent="ViewportContainer/Viewport"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 8)
+fov = 65.0
+far = 1000.0
