@@ -3,6 +3,7 @@ extends GutTest
 ## and clamped. No gameplay state is touched.
 
 const FEEDBACK_SCENE: PackedScene = preload("res://fx/hit_feedback/hit_feedback.tscn")
+const BURST_SCENE: PackedScene = preload("res://fx/hit_feedback/spark_burst.tscn")
 const CAMERA_SCENE: PackedScene = preload("res://camera/third_person_camera.tscn")
 
 var _feedback: HitFeedback = null
@@ -45,3 +46,49 @@ func test_camera_shake_clamps_and_decays() -> void:
 	assert_almost_eq(rig.shake_strength, rig.tuning.max_shake, 0.0001)
 	rig.decay_shake(1.0)
 	assert_almost_eq(rig.shake_strength, 0.0, 0.001)
+
+
+func test_overlapping_hits_restore_original_material() -> void:
+	var target: Node3D = Node3D.new()
+	var mesh: MeshInstance3D = MeshInstance3D.new()
+	var original: StandardMaterial3D = StandardMaterial3D.new()
+	original.resource_name = "victim_original"
+	mesh.material_override = original
+	target.add_child(mesh)
+	add_child_autofree(target)
+
+	EventBus.hit_feedback.emit(_hit(target, 10.0))
+	assert_eq(mesh.material_override, _feedback._flash_material, "first hit flashes the victim")
+	assert_eq(_feedback._flash_originals[mesh], original, "true original recorded on first hit")
+
+	EventBus.hit_feedback.emit(_hit(target, 14.0))
+	assert_eq(mesh.material_override, _feedback._flash_material, "second hit keeps the flash")
+	assert_eq(
+		_feedback._flash_originals[mesh],
+		original,
+		"overlapping hit does not overwrite the original with the flash material"
+	)
+
+	_feedback._restore_flash()
+	assert_eq(mesh.material_override, original, "restore puts the real material back once")
+	assert_false(_feedback._flash_originals.has(mesh), "flash state is cleared")
+
+
+func test_cpu_emitter_is_configured_from_gpu() -> void:
+	var burst: SparkBurst = add_child_autofree(BURST_SCENE.instantiate()) as SparkBurst
+	var cpu: CPUParticles3D = burst.get_node("CPU") as CPUParticles3D
+	assert_eq(cpu.direction, Vector3(0.0, 1.0, 0.0), "sparks fan upward, not +X")
+	assert_almost_eq(cpu.initial_velocity_min, 1.5, 0.001, "CPU emitter has real velocity")
+	assert_almost_eq(cpu.initial_velocity_max, 4.0, 0.001)
+	assert_almost_eq(cpu.spread, 180.0, 0.001)
+	assert_eq(cpu.gravity, Vector3(0.0, -3.0, 0.0))
+	assert_eq(cpu.process_mode, Node.PROCESS_MODE_ALWAYS, "particles run during normal play")
+
+
+func _hit(target: Node, amount: float) -> DamageInfo:
+	var info: DamageInfo = DamageInfo.new()
+	info.target = target
+	info.amount = amount
+	info.final_amount = amount
+	info.hit_position = Vector3.ZERO
+	return info

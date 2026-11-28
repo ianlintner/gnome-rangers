@@ -7,6 +7,13 @@ extends Node3D
 @onready var _cpu: CPUParticles3D = $CPU
 
 
+func _ready() -> void:
+	# CPUParticles3D has no process_material property, so the .tscn process material
+	# is ignored by the software-renderer emitter. Copy the configured emitter
+	# settings from the GPU node so lavapipe/llvmpipe produces the same outward burst.
+	_cpu.convert_from_particles(_gpu)
+
+
 ## Fires the burst at a world-space contact point. `strength` scales the particle count
 ## slightly so a heavy hit reads differently from a light one, without changing gameplay.
 func play(world_position: Vector3, strength: float) -> void:

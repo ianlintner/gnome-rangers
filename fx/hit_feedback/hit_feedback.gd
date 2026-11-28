@@ -17,6 +17,11 @@ var last_hit_amount: float = 0.0
 var _pool: Array[SparkBurst] = []
 var _cursor: int = 0
 var _flash_material: StandardMaterial3D = null
+## Mesh -> its real material before flashing. The first hit on a mesh records the
+## original; overlapping hits must not overwrite it with the flash material.
+var _flash_originals: Dictionary = {}
+var _flashing_meshes: Array[MeshInstance3D] = []
+var _flash_timer: SceneTreeTimer = null
 
 
 func _ready() -> void:
@@ -73,17 +78,32 @@ func _flash(target: Node) -> void:
 	_collect_meshes(target, meshes)
 	if meshes.is_empty():
 		return
-	var originals: Array[Material] = []
+	# Record each mesh's real material only once. A second hit inside the flash
+	# window must not capture the flash material as the "original", otherwise the
+	# victim stays permanently lit after the two restore timers race.
 	for mesh: MeshInstance3D in meshes:
-		originals.append(mesh.material_override)
+		if not _flash_originals.has(mesh):
+			_flash_originals[mesh] = mesh.material_override
+			_flashing_meshes.append(mesh)
 		mesh.material_override = _flash_material
-	var timer: SceneTreeTimer = get_tree().create_timer(FLASH_SECONDS, false)
-	timer.timeout.connect(
-		func() -> void:
-			for index: int in meshes.size():
-				if is_instance_valid(meshes[index]):
-					meshes[index].material_override = originals[index]
-	)
+	# Refresh one shared restore timer instead of stacking a timer per hit. Ignore
+	# time scale so HitStop cannot stretch the window, and keep it running while
+	# paused so a paused game cannot strand the flash material.
+	if _flash_timer != null and _flash_timer.timeout.is_connected(_restore_flash):
+		_flash_timer.timeout.disconnect(_restore_flash)
+	_flash_timer = get_tree().create_timer(FLASH_SECONDS, true, false, true)
+	_flash_timer.timeout.connect(_restore_flash)
+
+
+func _restore_flash() -> void:
+	if _flash_timer != null and _flash_timer.timeout.is_connected(_restore_flash):
+		_flash_timer.timeout.disconnect(_restore_flash)
+	_flash_timer = null
+	for mesh: MeshInstance3D in _flashing_meshes:
+		if is_instance_valid(mesh):
+			mesh.material_override = _flash_originals[mesh] as Material
+	_flashing_meshes.clear()
+	_flash_originals.clear()
 
 
 func _collect_meshes(node: Node, output: Array[MeshInstance3D]) -> void:

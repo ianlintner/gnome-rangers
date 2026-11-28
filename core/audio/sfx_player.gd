@@ -20,6 +20,8 @@ var _players: Dictionary[StringName, AudioStreamPlayer] = {}
 
 
 func _ready() -> void:
+	# UI cues fire from the pause menu; the players must keep processing while paused.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	for cue: StringName in BANK.keys():
 		var player: AudioStreamPlayer = AudioStreamPlayer.new()
 		player.name = String(cue)
