@@ -12,6 +12,9 @@ const BAR_HEIGHT: float = 10.0
 const BORDER: int = 2
 const BOSS_WIDTH: float = 560.0
 
+const PROMPT_PANEL: PackedScene = preload("res://ui/hud/prompt_panel.tscn")
+const OBJECTIVE_LINE: PackedScene = preload("res://ui/hud/objective_line.tscn")
+
 ## Seconds before the damage ghost starts closing the gap.
 @export var ghost_delay: float = 0.45
 ## Speed of the ghost catch-up, in ratio units per second.
@@ -48,6 +51,8 @@ func _ready() -> void:
 	_build_bars()
 	_build_boss_bar()
 	_build_markers()
+	add_child(PROMPT_PANEL.instantiate())
+	add_child(OBJECTIVE_LINE.instantiate())
 	_connect_signals()
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_on_resized)

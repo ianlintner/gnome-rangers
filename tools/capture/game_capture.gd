@@ -30,6 +30,7 @@ const SHOTS: Dictionary = {
 
 var _out_dir: String = DEFAULT_OUT
 var _requested: Array[StringName] = []
+var _shot_name: StringName = &""
 var _viewport: SubViewport = null
 var _game: GameFlow = null
 var _failed: bool = false
@@ -74,6 +75,7 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 	for shot_name: StringName in _requested:
+		_shot_name = shot_name
 		await _boot()
 		await call(SHOTS[shot_name] as StringName)
 		BotClock.restore()
@@ -91,11 +93,15 @@ func _run() -> void:
 
 func _boot() -> void:
 	GameState.clear()
+	# Isolate capture runs from the developer's real settings file. A fresh path
+	# means the first-run card shows only when the shot asks for it.
+	Settings.configure_for_tests("user://capture_settings_%d.cfg" % Time.get_ticks_usec())
 	_viewport = SubViewport.new()
 	_viewport.size = SIZE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_game = MAIN.instantiate() as GameFlow
+	_game.show_first_run_tutorial = _shot_name == &"first_run_controls"
 	_viewport.add_child(_game)
 	await _frames(5)
 

@@ -9,6 +9,7 @@ extends RefCounted
 const SECTION_INPUT := &"input"
 const SECTION_VIDEO := &"video"
 const SECTION_AUDIO := &"audio"
+const SECTION_TUTORIAL := &"tutorial"
 
 const DEFAULT_PATH := "user://settings.cfg"
 
@@ -26,6 +27,8 @@ static var _path: String = DEFAULT_PATH
 @export_range(50.0, 100.0, 1.0) var fov: float = 70.0
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0, 2, 1) var quality_tier: int = TIER_HIGH
+## True once the first-run controls card has been dismissed.
+@export var seen_tutorial: bool = false
 
 
 ## Redirects the config path; used by tests and nothing else.
@@ -45,6 +48,7 @@ func save() -> bool:
 	config.set_value(SECTION_VIDEO, &"fov", fov)
 	config.set_value(SECTION_VIDEO, &"quality_tier", quality_tier)
 	config.set_value(SECTION_AUDIO, &"master_volume", master_volume)
+	config.set_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
 	return config.save(_path) == OK
 
 
@@ -65,6 +69,7 @@ func load() -> bool:
 		float(config.get_value(SECTION_AUDIO, &"master_volume", master_volume)), 0.0, 1.0
 	)
 	quality_tier = clampi(int(config.get_value(SECTION_VIDEO, &"quality_tier", quality_tier)), 0, 2)
+	seen_tutorial = bool(config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial))
 	return true
 
 

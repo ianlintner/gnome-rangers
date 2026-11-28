@@ -18,6 +18,7 @@ func after_each() -> void:
 	_main.free()
 	get_tree().paused = false
 	GameState.clear()
+	Settings.configure_for_tests(Settings.DEFAULT_PATH)
 
 
 ## A minimal level holding the real player scene, drained so a respawn has work to do.
@@ -84,6 +85,34 @@ func test_settings_can_be_opened_from_title_and_pause() -> void:
 	assert_eq(_main.state_name(), &"paused")
 	assert_not_null(_main.current_menu(), "pause menu must be restored")
 	assert_eq(_main.current_menu().title_text(), "PAUSED")
+
+
+func test_pause_controls_page_opens_and_returns_to_pause() -> void:
+	_main.start_new_game()
+	_main.pause()
+	_main.open_controls(&"pause")
+	assert_eq(_main.state_name(), &"controls")
+	assert_not_null(_main.current_menu().get_node_or_null("Centre/ControlsCard"))
+	_main.close_controls()
+	assert_eq(_main.state_name(), &"paused")
+	assert_eq(_main.current_menu().title_text(), "PAUSED")
+
+
+func test_first_run_card_shows_once_and_persists_on_dismiss() -> void:
+	Settings.configure_for_tests("user://test_settings_first_run_%d.cfg" % Time.get_ticks_usec())
+	_main.start_new_game()
+	var card: ControlsCard = _main.first_run_card()
+	assert_not_null(card)
+	if card == null:
+		return
+	assert_true(card.auto_dismiss_enabled())
+	card.dismiss()
+	await get_tree().process_frame
+	var loaded := Settings.new()
+	assert_true(loaded.load())
+	assert_true(loaded.seen_tutorial)
+	_main.start_new_game()
+	assert_null(_main.first_run_card(), "card must not reappear after dismissal")
 
 
 func test_death_screen_appears_on_player_died() -> void:

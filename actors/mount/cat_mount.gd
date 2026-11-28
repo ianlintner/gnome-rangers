@@ -53,6 +53,8 @@ var call_target: Node3D = null
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _call_cooldown_left: float = 0.0
+var _last_prompt_available: bool = false
+var _last_prompt_in_range: bool = false
 var _skeleton: Skeleton3D = null
 ## Index of [constant SADDLE_BONE] in [member _skeleton]; -1 without a saddle bone.
 var _saddle_bone: int = -1
@@ -95,8 +97,20 @@ func _physics_process(delta: float) -> void:
 	pounce_cooldown_left = maxf(pounce_cooldown_left - delta, 0.0)
 	_call_cooldown_left = maxf(_call_cooldown_left - delta, 0.0)
 	interactable.enabled = is_mountable()
+	_publish_prompt_state(interactable.enabled)
 	animator.set_speed(get_horizontal_speed())
 	_sync_rider()
+
+
+## Keeps the HUD context prompt in sync without making the mount know about UI.
+func _publish_prompt_state(mountable: bool) -> void:
+	var player := get_tree().get_first_node_in_group(PLAYER_GROUP) as Node3D
+	var in_range := mountable and player != null and can_be_mounted_by(player)
+	if mountable == _last_prompt_available and in_range == _last_prompt_in_range:
+		return
+	_last_prompt_available = mountable
+	_last_prompt_in_range = in_range
+	EventBus.mount_prompt_changed.emit(mountable, in_range)
 
 
 # --- Calling ------------------------------------------------------------------------------

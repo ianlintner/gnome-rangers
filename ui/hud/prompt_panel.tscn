@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8v1promptpanel"]
+
+[ext_resource type="Script" path="res://ui/hud/prompt_panel.gd" id="1_panel"]
+
+[node name="PromptPanel" type="PanelContainer"]
+script = ExtResource("1_panel")
