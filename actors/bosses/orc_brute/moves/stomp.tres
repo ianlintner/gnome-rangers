@@ -13,3 +13,4 @@ weight = 2
 cooldown = 3.6
 attack = ExtResource("2_attack")
 windup_animation = &"attack_stomp"
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"

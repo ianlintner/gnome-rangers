@@ -15,3 +15,4 @@ cooldown = 3.2
 attack = ExtResource("2_attack")
 followup_attack = ExtResource("3_ring")
 windup_animation = &"attack_slam"
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"
