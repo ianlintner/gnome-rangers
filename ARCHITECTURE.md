@@ -110,13 +110,18 @@ captures produced by `tools/capture/`.
 - `actors/projectiles/`: `Arrow`, `ArrowPool`. `actors/enemies/`: the training dummy.
 - `core/components/`, `core/data/`, `core/state_machine/`, `core/combat/`: shared components,
   Resource types, state machine, hit-stop.
+- `core/audio/`: `SFX` (EventBus-driven one-shot cues) and `MusicDirector` (boss-loop
+  crossfade). The director finds the level's `AmbientLoop` by node name under the scene root
+  at fight time, so generated level scenes need no edits; the Music bus carries an
+  `AudioEffectCompressor` sidechained from SFX for ducking, and `Settings` still owns volumes.
 - `camera/`: third-person orbit camera with lock-on and aim modes.
 - `levels/rootfall_hollow/`: the level, `FogGate` (boss spawn, engage, seal, reset),
   layout and foliage scatter. `levels/checkpoint/`, `levels/sandbox/`.
 - `ui/hud/`, `ui/menus/`, `ui/theme/`: HUD (signal-driven), menus, theme and `Palette`.
 - `fx/`: shared environment, shaders, materials.
-- `tools/`: capture, perf, Meshy, Blender, level building. `tests/`: unit, integration, helpers
-  (the `FightBot` and its tactics).
+- `tools/`: capture, perf, Meshy, Blender, level building, procedural audio generators
+  (`make_sfx.py`, `make_ambient_loop.py`, `make_boss_music.py`). `tests/`: unit, integration,
+  helpers (the `FightBot` and its tactics).
 
 ## Adding a new boss
 
