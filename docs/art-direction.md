@@ -86,7 +86,10 @@ generated from it by `tools/level/build_rootfall.gd` (seeded, reproducible) and 
   glades and the arena. They only cast shadows, so they never show. The sun travels toward +Z, so
   the player looks *into* the beams (backlit haze, as in the concept art).
 - **Overrides of `forest_day.tres`** (a private copy is made at load; the shared resource is never
-  edited): `volumetric_fog_length` 80 m (HIGH). The DEV tier (`RootfallHollow.QualityTier.DEV`,
+  edited): `volumetric_fog_length` 80 m (HIGH). Fight-distance readability applies to both tiers:
+  `fog_light_energy` 0.6, `volumetric_fog_density` 0.009, volumetric albedo `(0.62, 0.66, 0.52)`
+  and anisotropy 0.82, so the arena haze keeps its beams without bleaching Grukk's olive skin.
+  The DEV tier (`RootfallHollow.QualityTier.DEV`,
   the iGPU tier used by the perf log) also turns SDFGI, SSIL and SSAO off, shortens the fog to 48 m with a
   48x48 froxel grid, drops the sun shadow distance to 70 m (2048 atlas),
   `volumetric_fog_detail_spread` 1.5 and disables MSAA. Sun: energy 3.0, volumetric fog energy 4.0,
@@ -97,6 +100,9 @@ generated from it by `tools/level/build_rootfall.gd` (seeded, reproducible) and 
   `wind_direction`, `sway_height`).
 - **Props** (Meshy, `assets/manifest.yaml`, `kind: prop`): two giant trunks, root arch, fallen log,
   fern cluster, mushroom ring, mossy rock, scaled to gnome-scale sizes by `tools/level/prop_factory.gd`.
+  Giant trunks get a matte, contrast-lifted bark material with world-space triplanar UVs at
+  0.35/m: their source UVs smear once the 36 m prop is scaled up, leaving distant trunks
+  featureless.
   Terrain and path litter decals use CC0 Poly Haven textures (`assets/CREDITS.md`).
 - **Navigation.** `navmesh.res` is baked by the builder (agent radius 0.5 m for the cat) and referenced
   by the level's `NavigationRegion3D`.

@@ -15,6 +15,14 @@ enum QualityTier { HIGH, DEV }
 
 ## HIGH-tier `volumetric_fog_length` override (metres), per docs/art-direction.md.
 const HIGH_FOG_LENGTH: float = 80.0
+## Fight-distance readability, both tiers: the arena haze must not bleach Grukk's olive skin.
+## Thin and darken the fog the camera looks through while keeping the sunbeams (higher
+## anisotropy concentrates the forward-scattered light). Applied to the private environment
+## copy, never to the shared `forest_day.tres`.
+const FOG_LIGHT_ENERGY: float = 0.6
+const VOLUMETRIC_FOG_DENSITY: float = 0.009
+const VOLUMETRIC_FOG_ALBEDO := Color(0.62, 0.66, 0.52, 1.0)
+const VOLUMETRIC_FOG_ANISOTROPY: float = 0.82
 
 ## The tier applied to this level's environment copy.
 @export var quality_tier: QualityTier = QualityTier.HIGH
@@ -100,6 +108,10 @@ func apply_quality_tier(tier: QualityTier) -> void:
 	var environment: Environment = _baseline_environment.duplicate() as Environment
 	_world_environment.environment = environment
 	_restore_renderer_baseline()
+	environment.fog_light_energy = FOG_LIGHT_ENERGY
+	environment.volumetric_fog_density = VOLUMETRIC_FOG_DENSITY
+	environment.volumetric_fog_albedo = VOLUMETRIC_FOG_ALBEDO
+	environment.volumetric_fog_anisotropy = VOLUMETRIC_FOG_ANISOTROPY
 	if tier != QualityTier.DEV:
 		# Documented HIGH override (docs/art-direction.md): deeper fog for god rays.
 		environment.volumetric_fog_length = HIGH_FOG_LENGTH

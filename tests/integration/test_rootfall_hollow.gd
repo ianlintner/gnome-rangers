@@ -123,11 +123,23 @@ func test_quality_tier_round_trips_high_dev_high() -> void:
 	var high_distance: float = sun.directional_shadow_max_distance
 	assert_true(high_environment.sdfgi_enabled)
 	assert_eq(high_environment.volumetric_fog_length, 80.0, "initial HIGH fog length")
+	# Fight-distance readability applies to both tiers (Grukk must keep his colour).
+	assert_almost_eq(
+		high_environment.volumetric_fog_density, RootfallHollow.VOLUMETRIC_FOG_DENSITY, 0.0001
+	)
+	assert_eq(high_environment.volumetric_fog_albedo, RootfallHollow.VOLUMETRIC_FOG_ALBEDO)
+	assert_almost_eq(
+		high_environment.volumetric_fog_anisotropy, RootfallHollow.VOLUMETRIC_FOG_ANISOTROPY, 0.0001
+	)
 
 	level.apply_quality_tier(RootfallHollow.QualityTier.DEV)
 	var dev_environment: Environment = level.get_node("WorldEnvironment").environment
 	assert_false(dev_environment.sdfgi_enabled)
 	assert_false(dev_environment.ssil_enabled)
+	assert_almost_eq(
+		dev_environment.volumetric_fog_density, RootfallHollow.VOLUMETRIC_FOG_DENSITY, 0.0001
+	)
+	assert_eq(dev_environment.volumetric_fog_albedo, RootfallHollow.VOLUMETRIC_FOG_ALBEDO)
 	assert_lt(sun.directional_shadow_max_distance, high_distance)
 	assert_eq(viewport.msaa_3d, Viewport.MSAA_DISABLED)
 

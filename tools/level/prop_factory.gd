@@ -22,8 +22,16 @@ const SPECS: Dictionary = {
 	"fern_cluster": {"axis": "max", "size": 2.2, "squash": 1.0},
 }
 
+## The Meshy bark albedo that ships inside each giant-trunk GLB. Reused with world-space
+## triplanar mapping: the prop is scaled ~18x at build time, so its original UVs smear the
+## bark into featureless vertical streaks at fight distance.
+const BARK_TEXTURE: String = "res://assets/props/%s/%s_0.jpg"
+## Texture repeats per metre. 0.35 keeps ~3 m of bark visible on a distant 36 m trunk.
+const BARK_TRIPLANAR_SCALE: float = 0.35
+
 var _meshes: Dictionary = {}
 var _scenes: Dictionary = {}
+var _bark_materials: Dictionary = {}
 ## Collision shapes shared between bodies with the same prop, size and sink (keeps the saved
 ## scene small: a trimesh is saved once instead of once per instance).
 var _shapes: Dictionary = {}
@@ -57,6 +65,13 @@ func make_body(
 	model.name = "Model"
 	model.transform = model_transform
 	body.add_child(model)
+	var bark: StandardMaterial3D = _bark_material(prop)
+	if bark != null:
+		# Godot only serialises overrides on instanced-scene children when the instance is
+		# editable (the editor's "Editable Children" flag); without this the override is
+		# lost when the builder packs the level.
+		body.set_editable_instance(model, true)
+		_apply_material(model, bark)
 	var shape_key: String = "%s|%d|%.2f|%.2f" % [prop, collision, scale_multiplier, sink]
 	if not _shapes.has(shape_key):
 		_shapes[shape_key] = _shape_for(mesh, collision, model_transform)
@@ -78,6 +93,34 @@ func footprint_radius(prop: String, scale_multiplier: float = 1.0) -> float:
 	var raw: AABB = _mesh_of(prop).get_aabb()
 	var scale_vector: Vector3 = _scale_of(prop, scale_multiplier, raw)
 	return maxf(raw.size.x * scale_vector.x, raw.size.z * scale_vector.z) * 0.5
+
+
+## One shared bark material per trunk variant: matte, world-triplanar, with the shipped dark
+## albedo lifted so the grain survives both the 18x prop scale and the fog.
+func _bark_material(prop: String) -> StandardMaterial3D:
+	if not prop.begins_with("trunk_giant"):
+		return null
+	if not _bark_materials.has(prop):
+		var material := StandardMaterial3D.new()
+		material.albedo_texture = load(BARK_TEXTURE % [prop, prop]) as Texture2D
+		# The shipped bark albedo is very dark (mean luminance ~0.2, std ~0.05): lifting it
+		# keeps the grain visible through the fog instead of turning trunks into flat black
+		# silhouettes.
+		material.albedo_color = Color(1.7, 1.6, 1.5)
+		material.metallic = 0.0
+		material.roughness = 0.92
+		material.uv1_triplanar = true
+		material.uv1_world_triplanar = true
+		material.uv1_scale = Vector3.ONE * BARK_TRIPLANAR_SCALE
+		_bark_materials[prop] = material
+	return _bark_materials[prop] as StandardMaterial3D
+
+
+func _apply_material(node: Node, material: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = material
+	for child: Node in node.get_children():
+		_apply_material(child, material)
 
 
 func _scale_of(prop: String, scale_multiplier: float, raw: AABB) -> Vector3:

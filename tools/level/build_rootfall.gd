@@ -23,7 +23,9 @@ var _factory := PropFactory.new()
 
 
 func _ready() -> void:
-	_build_checkpoint()
+	var previous_checkpoint := _read_text(CHECKPOINT_SCENE)
+	var previous_level := _read_text(LEVEL_SCENE)
+	_build_checkpoint(previous_checkpoint)
 	var level: Node3D = _build_level()
 	add_child(level)
 	await get_tree().process_frame
@@ -33,11 +35,12 @@ func _ready() -> void:
 		push_error("build_rootfall: failed to save %s" % LEVEL_SCENE)
 		get_tree().quit(1)
 		return
+	_stable_unique_ids(LEVEL_SCENE, previous_level)
 	print("build_rootfall: wrote %s" % LEVEL_SCENE)
 	get_tree().quit(0)
 
 
-func _build_checkpoint() -> void:
+func _build_checkpoint(previous: String) -> void:
 	var checkpoint := Node3D.new()
 	checkpoint.name = "Checkpoint"
 	checkpoint.set_script(load("res://levels/checkpoint/checkpoint.gd"))
@@ -67,6 +70,7 @@ func _build_checkpoint() -> void:
 	var packed := PackedScene.new()
 	packed.pack(checkpoint)
 	ResourceSaver.save(packed, CHECKPOINT_SCENE)
+	_stable_unique_ids(CHECKPOINT_SCENE, previous)
 	checkpoint.free()
 	print("build_rootfall: wrote %s" % CHECKPOINT_SCENE)
 
@@ -331,3 +335,57 @@ func _bake_navigation(level: Node3D) -> void:
 		push_error("build_rootfall: failed to save %s" % NAVMESH_PATH)
 		return
 	region.navigation_mesh = load(NAVMESH_PATH) as NavigationMesh
+
+
+func _read_text(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var file := FileAccess.open(path, FileAccess.READ)
+	var text := file.get_as_text()
+	file.close()
+	return text
+
+
+## Godot 4.7 gives each packed node a random `unique_id`, so a plain re-run dirties the committed
+## scenes even when the layout and props are unchanged. Reuse the committed ids by node path and
+## hash a path for new nodes; the generated scene then stays byte-for-byte reproducible.
+func _stable_unique_ids(path: String, previous: String) -> void:
+	var name_re := RegEx.create_from_string('name="([^"]+)"')
+	var parent_re := RegEx.create_from_string('parent="([^"]*)"')
+	var id_re := RegEx.create_from_string("unique_id=\\d+")
+	var known: Dictionary = {}
+	for line: String in previous.split("\n"):
+		if line.begins_with("[node "):
+			var name_match: RegExMatch = name_re.search(line)
+			var parent_match: RegExMatch = parent_re.search(line)
+			var id_match: RegExMatch = id_re.search(line)
+			if name_match != null and id_match != null:
+				var parent: String = parent_match.get_string(1) if parent_match != null else ""
+				known["%s/%s" % [parent, name_match.get_string(1)]] = id_match.get_string(0)
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return
+	var lines: PackedStringArray = file.get_as_text().split("\n")
+	file.close()
+	var changed := false
+	for i: int in lines.size():
+		var line: String = lines[i]
+		if not line.begins_with("[node "):
+			continue
+		var name_match: RegExMatch = name_re.search(line)
+		var id_match: RegExMatch = id_re.search(line)
+		if name_match == null or id_match == null:
+			continue
+		var parent_match: RegExMatch = parent_re.search(line)
+		var parent: String = parent_match.get_string(1) if parent_match != null else ""
+		var key: String = "%s/%s" % [parent, name_match.get_string(1)]
+		var id: String = known.get(key, "unique_id=%d" % (abs(hash(key)) % 2000000000))
+		var replacement: String = id_re.sub(line, id, true)
+		if replacement != line:
+			lines[i] = replacement
+			changed = true
+	if changed:
+		file = FileAccess.open(path, FileAccess.WRITE)
+		if file != null:
+			file.store_string("\n".join(lines))
+			file.close()
