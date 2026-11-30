@@ -98,4 +98,7 @@ generated from it by `tools/level/build_rootfall.gd` (seeded, reproducible) and 
 - **Navigation.** `navmesh.res` is baked by the builder (agent radius 0.5 m for the cat) and referenced
   by the level's `NavigationRegion3D`.
 - **Captures and perf.** `tools/capture/rootfall.sh` renders the three fixed cameras (approach, arena
-  wide, ground-level hero); `tools/capture/perf.sh` flies the path and logs average fps.
+  wide, ground-level hero); `tools/capture/perf.sh` flies the path and logs average fps. Polish
+  baselines use `tools/capture/game.sh --shots approach_wide,arena_wide,cat_mounted_20m,slam_telegraph
+  --tier high` through the single `SHOTS` registry in `game_capture.gd`; `--tier dev` is available
+  for DEV-tier comparison shots.
