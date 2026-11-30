@@ -14,8 +14,6 @@ enum State { TITLE, PLAYING, PAUSED, SETTINGS, CONTROLS, DEAD, VICTORY }
 const TITLE_MENU: PackedScene = preload("res://ui/menus/title.tscn")
 const PAUSE_MENU: PackedScene = preload("res://ui/menus/pause.tscn")
 const SETTINGS_MENU: PackedScene = preload("res://ui/menus/settings.tscn")
-const CONTROLS_PAGE: PackedScene = preload("res://ui/menus/controls_page.tscn")
-const CONTROLS_CARD: PackedScene = preload("res://ui/hud/controls_card.tscn")
 const DEATH_MENU: PackedScene = preload("res://ui/menus/death.tscn")
 const VICTORY_MENU: PackedScene = preload("res://ui/menus/victory.tscn")
 const DEFAULT_LEVEL: PackedScene = preload("res://levels/rootfall_hollow/rootfall_hollow.tscn")
@@ -49,7 +47,6 @@ const NAME_STATES: Dictionary = {
 
 var _state: int = State.TITLE
 var _settings_return: int = State.TITLE
-var _controls_return: int = State.PAUSED
 var _menu: Control = null
 var _level: Node = null
 
@@ -57,6 +54,7 @@ var _level: Node = null
 @onready var _level_host: Node3D = $LevelHost
 @onready var _fade: ColorRect = $FadeLayer/Fade
 @onready var _hud: CanvasLayer = $HUD
+@onready var _controls: ControlsFlow = $ControlsFlow
 
 
 func _ready() -> void:
@@ -74,7 +72,7 @@ func _ready() -> void:
 	var settings: Settings = Settings.new()
 	settings.load()
 	settings.apply()
-	_show_menu(TITLE_MENU, &"title")
+	show_menu(TITLE_MENU, &"title")
 
 
 func _exit_tree() -> void:
@@ -109,15 +107,15 @@ func _set_state(next_state: int) -> void:
 	state_changed.emit(state_name())
 
 
-func _show_menu(packed: PackedScene, state_name_value: StringName) -> void:
+func show_menu(packed: PackedScene, state_name_value: StringName) -> void:
 	_clear_menu()
 	_menu = packed.instantiate() as Control
 	_menu_host.add_child(_menu)
 	_menu.menu_action.connect(_on_menu_action)
-	_set_state(_state_for_name(state_name_value))
+	_set_state(state_for_name(state_name_value))
 
 
-func _state_for_name(name_value: StringName) -> int:
+func state_for_name(name_value: StringName) -> int:
 	return NAME_STATES.get(name_value, State.TITLE)
 
 
@@ -152,13 +150,8 @@ func _on_menu_action(action: StringName) -> void:
 			continue_game()
 		&"settings":
 			open_settings(state_name())
-		&"controls":
-			open_controls(state_name())
-		&"back":
-			if _state == State.CONTROLS:
-				close_controls()
-			else:
-				close_settings()
+		&"controls", &"back":
+			_controls.handle_action(self, action, state_name())
 		&"resume":
 			resume()
 		&"quit_to_title":
@@ -202,24 +195,7 @@ func start_new_game() -> void:
 	GameState.reset_run()
 	_load_level()
 	_begin_play()
-	_show_first_run_card()
-
-
-## First New Game only: overlay the InputMap-derived card until any confirm key.
-func _show_first_run_card() -> void:
-	var settings := Settings.new()
-	settings.load()
-	if not show_first_run_tutorial:
-		return
-	if settings.seen_tutorial or _hud.get_node_or_null("ControlsCard") != null:
-		return
-	var card: ControlsCard = CONTROLS_CARD.instantiate() as ControlsCard
-	card.layout_as_hud_overlay()
-	_hud.add_child(card)
-
-
-func first_run_card() -> ControlsCard:
-	return _hud.get_node_or_null("ControlsCard") as ControlsCard
+	_controls.show_first_run_card(_hud, show_first_run_tutorial)
 
 
 func continue_game() -> void:
@@ -268,7 +244,7 @@ func pause() -> void:
 	if _state != State.PLAYING:
 		return
 	get_tree().paused = true
-	_show_menu(PAUSE_MENU, &"paused")
+	show_menu(PAUSE_MENU, &"paused")
 
 
 func resume() -> void:
@@ -280,8 +256,8 @@ func resume() -> void:
 
 
 func open_settings(return_state: StringName) -> void:
-	_settings_return = _state_for_name(return_state)
-	_show_menu(SETTINGS_MENU, &"settings")
+	_settings_return = state_for_name(return_state)
+	show_menu(SETTINGS_MENU, &"settings")
 
 
 func close_settings() -> void:
@@ -291,24 +267,9 @@ func close_settings() -> void:
 	# one up left the player stranded on a blank viewport.
 	match _settings_return:
 		State.PAUSED:
-			_show_menu(PAUSE_MENU, &"paused")
+			show_menu(PAUSE_MENU, &"paused")
 		State.TITLE, _:
-			_show_menu(TITLE_MENU, &"title")
-
-
-func open_controls(return_state: StringName) -> void:
-	_controls_return = _state_for_name(return_state)
-	_show_menu(CONTROLS_PAGE, &"controls")
-
-
-func close_controls() -> void:
-	if _state != State.CONTROLS:
-		return
-	match _controls_return:
-		State.PAUSED:
-			_show_menu(PAUSE_MENU, &"paused")
-		State.TITLE, _:
-			_show_menu(TITLE_MENU, &"title")
+			show_menu(TITLE_MENU, &"title")
 
 
 ## Public entry point for tests and level scripts that drive death directly.
@@ -319,7 +280,7 @@ func on_player_died() -> void:
 func _on_player_died() -> void:
 	if _state != State.PLAYING:
 		return
-	_show_menu(DEATH_MENU, &"dead")
+	show_menu(DEATH_MENU, &"dead")
 
 
 func _on_boss_engaged(_boss: Node) -> void:
@@ -331,7 +292,7 @@ func _on_boss_defeated(_boss: Node) -> void:
 		return
 	GameState.mark_won()
 	get_tree().paused = false
-	_show_menu(VICTORY_MENU, &"victory")
+	show_menu(VICTORY_MENU, &"victory")
 
 
 func respawn() -> void:
@@ -357,16 +318,12 @@ func _find_player() -> Player:
 
 func quit_to_title() -> void:
 	get_tree().paused = false
-	# The HUD keeps PROCESS_MODE_ALWAYS, so a hidden card would still receive
-	# input on the title screen. Drop it without persisting seen_tutorial.
-	var card := first_run_card()
-	if card != null:
-		card.free()
+	_controls.dismiss_first_run_card(_hud)
 	_clear_level()
 	_clear_menu()
 	_hud.visible = false
 	_set_state(State.TITLE)
-	_show_menu(TITLE_MENU, &"title")
+	show_menu(TITLE_MENU, &"title")
 
 
 func quit_game() -> void:
