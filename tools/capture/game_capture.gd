@@ -212,10 +212,12 @@ func _shot_mounted_gallop_gnome() -> void:
 	_hold_bot(bot)
 	BotClock.restore()
 	var player: Player = bot.player
-	# Look back along the cat's flank so the rider on its back is in frame.
+	# Narrow the framing so the seated rider reads as a character, not a speck.
 	player.camera.lock_target = null
-	player.camera.yaw = bot.cat.rotation.y + deg_to_rad(40.0)
-	await _frames(30)
+	player.camera.yaw = bot.cat.rotation.y
+	player.camera.pitch = deg_to_rad(-12.0)
+	player.camera._base_fov = 45.0
+	await _frames(90)
 	print(
 		(
 			(
@@ -275,11 +277,10 @@ func _shot_boss_phase2_hit_sparks() -> void:
 			return
 		if bot.boss.phase_controller.phase < 2 or bot.player.health.is_dead():
 			return
-		# Freeze at the hit itself: fast-forward runs many ticks per frame, and a later tick could
-		# kill the player (arena reset) or finish the boss before the frame is drawn.
+		# Do not pause here: spark particles need a few ticks to spread, and the
+		# 0.09s unshaded hit-flash must expire before the frame is drawn.
 		landed[0] = true
 		BotClock.restore()
-		get_tree().paused = true
 		print(
 			(
 				"game_capture.gd: hit: phase=%d boss_hp=%.2f hit_pos=%s bot_stage=%s type=%s"
@@ -292,10 +293,26 @@ func _shot_boss_phase2_hit_sparks() -> void:
 				]
 			)
 		)
+	var feedback: HitFeedback = null
+	for child: Node in bot.level.get_children():
+		if child is HitFeedback:
+			feedback = child as HitFeedback
+			break
 	EventBus.hit_feedback.connect(on_hit)
 	await _until(func() -> bool: return landed[0], "a landed hit in phase 2")
 	EventBus.hit_feedback.disconnect(on_hit)
-	# The tree stays paused: the frame is the one right after the hit.
+	# Park the bot so no further tick can kill the boss or player, then let the
+	# burst bloom and the flash restore before freezing the frame.
+	_hold_bot(bot)
+	BotClock.restore()
+	await _frames(10)
+	# A late hit can refresh the flash after the first one; wait it out so the
+	# boss's real material is on screen, not the unshaded flash override.
+	var guard: int = 0
+	while feedback != null and not feedback._flashing_meshes.is_empty() and guard < 60:
+		await get_tree().physics_frame
+		guard += 1
+	get_tree().paused = true
 	await get_tree().process_frame
 	await get_tree().process_frame
 
