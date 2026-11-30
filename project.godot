@@ -21,6 +21,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 EventBus="*res://autoload/event_bus.gd"
 GameState="*res://autoload/game_state.gd"
 SFX="*res://core/audio/sfx_player.gd"
+MusicDirector="*res://core/audio/music_director.gd"
 
 [audio]
 

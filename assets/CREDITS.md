@@ -32,6 +32,7 @@ All files below are original work synthesised locally by the checked-in stdlib s
 | Asset | Source | Notes |
 | --- | --- | --- |
 | `audio/forest_ambient_loop.wav` | `tools/audio/make_ambient_loop.py` | Filtered noise, CC-BY-4.0; placeholder for a CC0 recording. |
+| `audio/boss_loop.wav` | `tools/audio/make_boss_music.py` (seed 604) | Grukk's boss theme: D Phrygian bass ostinato, war drums, iron clanks and a detuned lead, 60 s seamless loop, CC-BY-4.0. |
 | `audio/sfx/swing.wav` | `tools/audio/make_sfx.py` (seed 11) | Swept band-limited noise + tone. |
 | `audio/sfx/flesh_hit.wav` | `tools/audio/make_sfx.py` (seed 12) | Low thud + crack transient. |
 | `audio/sfx/armour_hit.wav` | `tools/audio/make_sfx.py` (seed 13) | Inharmonic ring + metallic transient. |
