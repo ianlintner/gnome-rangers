@@ -6,6 +6,10 @@ const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"gallop", &"pounce", &"hit", &"flee", &"sit"
 ]
 const MAX_TRIANGLES: int = 30000
+const RIM_SHADER: String = "res://fx/shaders/rim_light.gdshader"
+const RIM_STRENGTH: float = 0.18
+const RIM_POWER: float = 4.0
+const RIM_SHADOW_FLOOR: float = 0.4
 
 var _cat: Node3D
 
@@ -97,3 +101,56 @@ func test_triangle_budget_and_rim_light() -> void:
 			var material := mesh.surface_get_material(surface) as BaseMaterial3D
 			assert_not_null(material.next_pass, "rim-light pass on surface %d" % surface)
 	assert_lte(triangles, MAX_TRIANGLES, "hero triangle budget")
+
+
+func _surface_material(surface: int) -> BaseMaterial3D:
+	for node: Node in _cat.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (node as MeshInstance3D).mesh
+		if mesh != null and mesh.get_surface_count() > surface:
+			return mesh.surface_get_material(surface) as BaseMaterial3D
+	fail_test("surface %d has no material" % surface)
+	return null
+
+
+func test_cat_albedo_is_dark_and_opaque() -> void:
+	var material: BaseMaterial3D = _surface_material(0)
+	assert_not_null(material)
+	assert_eq(material.transparency, BaseMaterial3D.TRANSPARENCY_DISABLED, "cat is opaque")
+	assert_almost_eq(material.albedo_color.a, 1.0, 0.001, "albedo alpha stays 1")
+	var albedo: Texture2D = material.get_texture(BaseMaterial3D.TEXTURE_ALBEDO)
+	assert_not_null(albedo, "cat has an albedo texture")
+	if albedo == null:
+		return
+	var image: Image = albedo.get_image()
+	assert_not_null(image, "albedo image decodes")
+	if image == null:
+		return
+	var total: Color = Color.BLACK
+	var samples: int = 0
+	var step_x: int = maxi(1, image.get_width() / 8)
+	var step_y: int = maxi(1, image.get_height() / 8)
+	for y in range(0, image.get_height(), step_y):
+		for x in range(0, image.get_width(), step_x):
+			total += image.get_pixel(x, y)
+			samples += 1
+	var average: Color = total / float(samples)
+	assert_lt(average.get_luminance(), 0.35, "cat albedo stays dark")
+
+
+func test_rim_pass_is_lit_and_tuned_for_dark_actors() -> void:
+	var material: BaseMaterial3D = _surface_material(0)
+	assert_not_null(material.next_pass, "rim-light pass on the cat")
+	var rim: ShaderMaterial = material.next_pass as ShaderMaterial
+	assert_not_null(rim, "rim pass is a ShaderMaterial")
+	if rim == null or rim.shader == null:
+		return
+	assert_eq(rim.shader.resource_path, RIM_SHADER, "rim uses the shared shader")
+	var strength: float = float(rim.get_shader_parameter("rim_strength"))
+	var power: float = float(rim.get_shader_parameter("rim_power"))
+	var floor_value: float = float(rim.get_shader_parameter("rim_shadow_floor"))
+	assert_almost_eq(strength, RIM_STRENGTH, 0.001, "rim strength")
+	assert_almost_eq(power, RIM_POWER, 0.001, "rim power")
+	assert_almost_eq(floor_value, RIM_SHADOW_FLOOR, 0.001, "rim shadow floor")
+	var source: String = FileAccess.get_file_as_string(RIM_SHADER)
+	assert_false(source.contains("unshaded"), "rim is lit, not a shadow-independent glow")
+	assert_true(source.contains("blend_add"), "rim keeps additive compositing")

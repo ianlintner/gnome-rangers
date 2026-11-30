@@ -44,8 +44,11 @@ Shared by every level through `fx/environment/forest_day.tres`:
 - SDFGI (fallback: VoxelGI baked per level), SSAO and SSIL on, glow subtle, **AgX** tonemap.
 - Depth of field off in gameplay; subtle DOF only for the title/victory camera.
 - **Rim-light readability rule:** dark actors (black cats, orc) get
-  `fx/shaders/rim_light.gdshader` as a `next_pass` material (colour `rim_light`, strength 0.35) so
-  they read against dark forest. Every actor material must stay readable at 20 m in the target
+  `fx/shaders/rim_light.gdshader` as a `next_pass` material (colour `rim_light`, strength 0.18,
+  power 4.0, shadow floor 0.4) so they read against dark forest. The pass is scene-lit, not a
+  shadow-independent additive glow: lighting modulates the grazing sheen and a small emission floor
+  keeps the edge readable in canopy shadow. A broad unshaded additive rim washes a near-black
+  albedo pale and must not be used. Every actor material must stay readable at 20 m in the target
   lighting.
 
 ## UI chrome (Souls-style minimal)
