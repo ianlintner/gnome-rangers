@@ -14,3 +14,4 @@ cooldown = 4.5
 attack = ExtResource("2_attack")
 min_phase = 2
 windup_animation = &"attack_leap"
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"

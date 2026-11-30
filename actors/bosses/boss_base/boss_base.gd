@@ -117,7 +117,10 @@ func _spawn_windup_vfx(move: BossMoveData) -> void:
 		return
 	var vfx: Node = packed.instantiate()
 	add_child(vfx)
-	if vfx is Node3D:
+	if vfx is BossTelegraph:
+		# The decal reads the move data and places itself in world space.
+		(vfx as BossTelegraph).configure(self, move)
+	elif vfx is Node3D:
 		(vfx as Node3D).position = Vector3(0, 0.1, -1.0)
 
 
