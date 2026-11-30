@@ -111,3 +111,26 @@ generated from it by `tools/level/build_rootfall.gd` (seeded, reproducible) and 
   baselines use `tools/capture/game.sh --shots approach_wide,arena_wide,cat_mounted_20m,slam_telegraph
   --tier high` through the single `SHOTS` registry in `game_capture.gd`; `--tier dev` is available
   for DEV-tier comparison shots.
+
+### Full-fight perf evidence (GR-POLISH 6/6)
+
+`tools/capture/fight_perf.sh --tier dev|high [--factor N]` runs the scripted on-foot Grukk fight at
+1280x720 on the live Vulkan device (never lavapipe), disables vsync and clears `Engine.max_fps`, and
+records one fps sample per rendered frame after a 3 s shader warm-up. The log ends with one
+`tier=… frames=… avg_fps=… p5_fps=… min_fps=…` line; `p5_fps` is the inverse of the 95th-percentile
+frame time (the floor the slowest 5 % of frames stay above). factor 1 is real time; a higher factor
+only shortens the wall-clock run.
+
+- **Before:** the old `final_fight_fps.txt` (factor 8, vsync on) was a flat ~60 fps trace —
+  vsync-capped and fast-forward distorted, with no tier tag and no percentile.
+- **After, DEV** (Radeon 780M / RADV PHOENIX, factor 1, vsync off): avg **168.14**, p5 **116.41**,
+  min **32.95** fps over 43,990 frames (`docs/perf/final_fight_dev.txt`).
+- **After, HIGH** (same device): avg **33.61**, p5 **19.96**, min **6.48** fps over 8,794 frames
+  (`docs/perf/final_fight_high.txt`).
+
+DEV clears the p5 ≥ 55 target with 2.1× headroom, so no further visual downgrade was needed: the
+gain is the settings→level tier mapping fix plus an uncapped measurement. `Performance` monitors in
+the log (draw calls, primitives, process/physics time) show the slowest DEV seconds are isolated
+spikes — 92.9 fps at t≈75 s with 7.5–24 ms physics, and 1.9 M arena primitives at t≈176 s against a
+1.2 M median — not a sustained GPU bottleneck. HIGH's ~34 fps is SDFGI/SSAO/SSIL plus volumetric
+fog, kept as the art-direction look by design.

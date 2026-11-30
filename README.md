@@ -84,7 +84,7 @@ tools/capture/capture.sh levels/sandbox/sandbox.tscn /tmp/sandbox.png [--camera 
 tools/capture/rootfall.sh [out_dir]                  # the three fixed Rootfall Hollow captures
 tools/capture/perf.sh [--tier high|dev] [--seconds N] [--out log.txt]   # fly-through fps log
 tools/capture/game.sh [--shots a,b] [--out DIR] [--tier high|dev]  # real main.tscn shots, 1280x720 -> ~/lab/artifacts/playable-sweep/gnome-rangers/next/
-tools/capture/fight_perf.sh                         # full-fight fps log -> docs/perf/final_fight_fps.txt
+tools/capture/fight_perf.sh [--tier dev|high] [--factor N]  # full fight, vsync off -> docs/perf/final_fight_<tier>.txt (factor 1 real time; >1 smoke-only)
 ```
 
 `godot --path .` runs `main.tscn` (title screen, then the level). Look-dev captures can load

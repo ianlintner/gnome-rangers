@@ -1,41 +1,54 @@
 extends Node
-## Logs per-second FPS across a full real on-foot Grukk fight (scripted by FightBot).
-## Run as a scene so project autoloads exist. Needs a real rendering device; see fight_perf.sh.
-## BotClock must stay fast-forwarded: the bot's fixed game-time step makes the run repeatable,
-## while each logged sample covers one real second of rendering on the dev box.
+## Logs a full real on-foot Grukk fight (scripted by FightBot) on a LIVE Vulkan display.
+## fight_perf.sh never uses xvfb/lavapipe: only the dev box's Radeon numbers count.
+## Vsync is disabled and Engine.max_fps cleared, so per-frame samples measure raw throughput.
+## factor 1 is real time; a >1 factor only shortens the wall-clock run (game time is sped up),
+## every sample is still one real rendered frame, but the extra physics work makes those
+## numbers smoke-only: acceptance measurements always use factor 1.
 
 const SEED: int = 20261126
-const FACTOR: float = 8.0
-const MAX_SECONDS: float = 180.0
+const DEFAULT_FACTOR: float = 1.0
+const MAX_SECONDS: float = 300.0
+const WARMUP_SECONDS: float = 3.0
+const SETTINGS_PATH: String = "user://fight_perf_settings.cfg"
+
+const PerfSummary: Script = preload("res://tools/capture/perf_summary.gd")
 
 var _level: RootfallHollow = null
 var _bot: FightBot = null
-var _out: String = "res://docs/perf/final_fight_fps.txt"
+var _out: String = "res://docs/perf/final_fight_dev.txt"
+var _out_explicit: bool = false
+var _tier: String = "dev"
+var _factor: float = DEFAULT_FACTOR
 var _lines: PackedStringArray = PackedStringArray()
+var _frame_times: Array[float] = []
 var _sample_start_usec: int = 0
 var _started_usec: int = 0
+var _last_frame_usec: int = 0
 var _frames: int = 0
 
 
 func _ready() -> void:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	var i: int = 0
-	while i < args.size():
-		if args[i] == "--out":
-			i += 1
-			if i < args.size():
-				_out = args[i]
-		i += 1
-	var viewport := SubViewport.new()
+	_parse_args()
+	var tier_value: int = Settings.TIER_DEV if _tier == "dev" else Settings.TIER_HIGH
+	_uncap_render_rate()
+	# Pin the tier through the same Settings path the real game uses (no parallel plumbing).
+	Settings.discard_test_config(SETTINGS_PATH)
+	Settings.configure_for_tests(SETTINGS_PATH)
+	var settings: Settings = Settings.new()
+	settings.quality_tier = tier_value
+	settings.save()
+	var viewport: SubViewport = SubViewport.new()
 	viewport.size = Vector2i(1280, 720)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
 	GameState.clear()
-	BotClock.fast_forward(FACTOR)
+	BotClock.fast_forward(_factor)
 	var packed: PackedScene = load("res://main.tscn") as PackedScene
 	var game: GameFlow = packed.instantiate() as GameFlow
 	viewport.add_child(game)
 	game.start_new_game()
+	_uncap_render_rate()
 	_level = game.level() as RootfallHollow
 	await _wait_for_navigation()
 	seed(SEED)
@@ -45,13 +58,53 @@ func _ready() -> void:
 	var now: int = Time.get_ticks_usec()
 	_started_usec = now
 	_sample_start_usec = now
+	_last_frame_usec = now
 	_lines.append(
 		(
-			"seed=%d factor=%.0f physics_tps=%d viewport=1280x720"
-			% [SEED, FACTOR, Engine.physics_ticks_per_second]
+			"seed=%d tier=%s factor=%.1f vsync=off adapter=%s physics_tps=%d viewport=1280x720"
+			% [
+				SEED,
+				_tier,
+				_factor,
+				RenderingServer.get_video_adapter_name(),
+				Engine.physics_ticks_per_second
+			]
 		)
 	)
-	_lines.append("t_real_s,fps,boss_hp,boss_phase,bot_stage,hits_melee,hits_arrow")
+	_lines.append(
+		(
+			"t_real_s,fps,draw_calls,primitives,process_ms,physics_ms,"
+			+ "boss_hp,boss_phase,bot_stage,hits_melee,hits_arrow"
+		)
+	)
+
+
+func _parse_args() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var i: int = 0
+	while i < args.size():
+		var arg: String = args[i]
+		if arg == "--out" and i + 1 < args.size():
+			i += 1
+			_out = args[i]
+			_out_explicit = true
+		elif arg == "--tier" and i + 1 < args.size():
+			i += 1
+			if args[i] == "dev" or args[i] == "high":
+				_tier = args[i]
+		elif arg == "--factor" and i + 1 < args.size():
+			i += 1
+			_factor = maxf(float(args[i]), 0.01)
+		i += 1
+	if not _out_explicit:
+		_out = "res://docs/perf/final_fight_%s.txt" % _tier
+	elif _out.ends_with("final_fight_fps.txt"):
+		_out = "res://docs/perf/final_fight_%s.txt" % _tier
+
+
+func _uncap_render_rate() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0.0
 
 
 func _wait_for_navigation() -> void:
@@ -74,46 +127,47 @@ func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_usec()
 	var elapsed: float = float(now - _started_usec) / 1000000.0
 	var sample: float = float(now - _sample_start_usec) / 1000000.0
+	var frame_time: float = float(now - _last_frame_usec) / 1000000.0
+	_last_frame_usec = now
+	# Shader compilation at first sight of the arena is not a steady-state perf dip.
+	if elapsed >= WARMUP_SECONDS and frame_time > 0.0:
+		_frame_times.append(frame_time)
 	_frames += 1
 	if sample >= 1.0:
-		_lines.append(
-			(
-				"%.1f,%.1f,%.0f,%d,%d,%d,%d"
-				% [
-					elapsed,
-					_frames / sample,
-					_level.boss.health.current,
-					_level.boss.phase_controller.phase,
-					_bot.stage,
-					_bot.hits[&"melee"],
-					_bot.hits[&"arrow"]
-				]
-			)
-		)
+		_lines.append(_row(elapsed, _frames / sample))
 		_sample_start_usec = now
 		_frames = 0
 	var done: bool = _bot.stage == FightBot.Stage.DONE or _level.boss.health.is_dead()
 	if done or elapsed > MAX_SECONDS:
-		_lines.append(
-			(
-				"%.1f,%.1f,%.0f,%d,%d,%d,%d"
-				% [
-					elapsed,
-					_frames / maxf(sample, 0.001),
-					_level.boss.health.current,
-					_level.boss.phase_controller.phase,
-					_bot.stage,
-					_bot.hits[&"melee"],
-					_bot.hits[&"arrow"]
-				]
-			)
-		)
+		_lines.append(_row(elapsed, _frames / maxf(sample, 0.001)))
+		_lines.append(PerfSummary.summary_line(_tier, PerfSummary.summarize(_frame_times)))
 		_write()
 		get_tree().quit(0)
 
 
+func _row(elapsed: float, fps: float) -> String:
+	return (
+		"%.1f,%.1f,%d,%d,%.2f,%.2f,%.0f,%d,%d,%d,%d"
+		% [
+			elapsed,
+			fps,
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+			Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			_level.boss.health.current,
+			_level.boss.phase_controller.phase,
+			_bot.stage,
+			_bot.hits[&"melee"],
+			_bot.hits[&"arrow"]
+		]
+	)
+
+
 func _write() -> void:
 	BotClock.restore()
+	Settings.configure_for_tests(Settings.DEFAULT_PATH)
+	Settings.discard_test_config(SETTINGS_PATH)
 	var dir: String = _out.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir):
 		DirAccess.make_dir_recursive_absolute(dir)
@@ -124,4 +178,4 @@ func _write() -> void:
 	for line: String in _lines:
 		file.store_line(line)
 	file.close()
-	print("fight_perf.gd: wrote %s (%d samples)" % [_out, _lines.size() - 2])
+	print("fight_perf.gd: wrote %s (%d frames)" % [_out, _frame_times.size()])
