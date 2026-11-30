@@ -13,6 +13,10 @@ const REQUIRED: Array[StringName] = [
 	&"boss_phase2_hit_sparks",
 	&"death_world_behind",
 	&"victory",
+	&"approach_wide",
+	&"arena_wide",
+	&"cat_mounted_20m",
+	&"slam_telegraph",
 ]
 
 

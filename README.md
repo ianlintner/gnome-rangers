@@ -83,12 +83,15 @@ gdformat .                                           # apply formatting
 tools/capture/capture.sh levels/sandbox/sandbox.tscn /tmp/sandbox.png [--camera <NodePath>] [--frames N]
 tools/capture/rootfall.sh [out_dir]                  # the three fixed Rootfall Hollow captures
 tools/capture/perf.sh [--tier high|dev] [--seconds N] [--out log.txt]   # fly-through fps log
-tools/capture/game.sh [--shots a,b] [--out DIR]       # real main.tscn shots, 1280x720 -> ~/lab/artifacts/playable-sweep/gnome-rangers/next/
+tools/capture/game.sh [--shots a,b] [--out DIR] [--tier high|dev]  # real main.tscn shots, 1280x720 -> ~/lab/artifacts/playable-sweep/gnome-rangers/next/
 tools/capture/fight_perf.sh                         # full-fight fps log -> docs/perf/final_fight_fps.txt
 ```
 
 `godot --path .` runs `main.tscn` (title screen, then the level). Look-dev captures can load
-other scenes through the capture tools above.
+other scenes through the capture tools above. `game.sh` is the single real-game capture
+harness: its `SHOTS` registry in `tools/capture/game_capture.gd` names every shot (including
+the GR-POLISH `approach_wide`, `arena_wide`, `cat_mounted_20m` and `slam_telegraph` baselines),
+and `--tier` pins HIGH by default (or `--tier dev`) instead of using the developer's settings.
 
 ### Testing
 

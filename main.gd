@@ -170,9 +170,15 @@ func _apply_settings() -> void:
 	settings.apply()
 	var active_level: Node = _level
 	if active_level != null and active_level.has_method(&"apply_quality_tier"):
-		# RootfallHollow owns the renderer overrides; 0 = DEV, 1+ = HIGH.
 		var tier: int = settings.quality_tier
-		active_level.call(&"apply_quality_tier", 0 if tier == 0 else 1)
+		active_level.call(
+			&"apply_quality_tier",
+			(
+				RootfallHollow.QualityTier.DEV
+				if tier == Settings.TIER_DEV
+				else RootfallHollow.QualityTier.HIGH
+			)
+		)
 
 
 # --- Transitions ------------------------------------------------------------

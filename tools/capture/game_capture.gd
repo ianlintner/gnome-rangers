@@ -2,10 +2,12 @@ extends Node
 ## Real-game capture driver: boots `res://main.tscn` in a fixed 1280x720 SubViewport (so output
 ## is independent of the window manager) and saves one PNG per requested shot.
 ## Run as a scene (not `-s`) so autoloads exist; needs a real display, never `--headless`.
-## Use `tools/capture/game.sh [--shots a,b,...] [--out DIR]`.
+## Use `tools/capture/game.sh [--shots a,b,...] [--out DIR] [--tier high|dev]`; the tier is
+## pinned explicitly (HIGH by default) so a capture never depends on the developer's settings.
 ##
 ## Shot registry contract (stable; later tickets only change what is on screen):
-##  - [constant SHOTS] maps a shot name to the name of a method on this class.
+##  - [constant SHOTS] maps a shot name to the name of a method on this class. Polish shots
+##    delegate the framing to the sibling [PolishShots] helper; the registry stays single.
 ##  - Every shot method is a coroutine `func _shot_x() -> void` that starts from a freshly booted
 ##    game (title screen up), drives it until the state it names is on screen, and returns. The
 ##    driver then waits for the frame to draw and writes `<out>/<shot name>.png`.
@@ -28,10 +30,17 @@ const SHOTS: Dictionary = {
 	&"boss_phase2_hit_sparks": &"_shot_boss_phase2_hit_sparks",
 	&"death_world_behind": &"_shot_death_world_behind",
 	&"victory": &"_shot_victory",
+	# GR-POLISH baseline shots; the framing lives in PolishShots, the registry stays here.
+	&"approach_wide": &"_shot_approach_wide",
+	&"arena_wide": &"_shot_arena_wide",
+	&"cat_mounted_20m": &"_shot_cat_mounted_20m",
+	&"slam_telegraph": &"_shot_slam_telegraph",
 }
 
 var _out_dir: String = DEFAULT_OUT
+var _tier: int = Settings.TIER_HIGH
 var _requested: Array[StringName] = []
+var _polish: PolishShots = null
 var _shot_name: StringName = &""
 var _viewport: SubViewport = null
 var _game: GameFlow = null
@@ -50,6 +59,9 @@ func _ready() -> void:
 			i += 1
 			for shot_name: String in args[i].split(",", false):
 				_requested.append(StringName(shot_name))
+		elif args[i] == "--tier" and i + 1 < args.size():
+			i += 1
+			_tier = Settings.TIER_DEV if args[i] == "dev" else Settings.TIER_HIGH
 		i += 1
 	if _requested.is_empty():
 		for key: StringName in SHOTS.keys():
@@ -58,6 +70,7 @@ func _ready() -> void:
 	if _out_dir.begins_with("~"):
 		_out_dir = OS.get_environment("HOME") + _out_dir.substr(1)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
+	_polish = PolishShots.new(self)
 	_run()
 
 
@@ -100,6 +113,9 @@ func _boot() -> void:
 	# config means the first-run card shows only when the shot asks for it.
 	Settings.discard_test_config(SETTINGS_PATH)
 	Settings.configure_for_tests(SETTINGS_PATH)
+	var settings := Settings.new()
+	settings.quality_tier = _tier
+	settings.save()
 	_viewport = SubViewport.new()
 	_viewport.size = SIZE
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -332,3 +348,22 @@ func _shot_victory() -> void:
 	level.boss.health.take_damage(level.boss.health.max_health * 10.0)
 	await _until(func() -> bool: return _game.state_name() == &"victory", "the victory screen")
 	await _frames(30)
+
+
+# --- Polish shots (framing lives in PolishShots; SHOTS above is the one registry) -------------
+
+
+func _shot_approach_wide() -> void:
+	await _polish.approach_wide()
+
+
+func _shot_arena_wide() -> void:
+	await _polish.arena_wide()
+
+
+func _shot_cat_mounted_20m() -> void:
+	await _polish.cat_mounted_20m()
+
+
+func _shot_slam_telegraph() -> void:
+	await _polish.slam_telegraph()
