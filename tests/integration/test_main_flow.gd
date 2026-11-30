@@ -89,13 +89,21 @@ func test_settings_can_be_opened_from_title_and_pause() -> void:
 	assert_eq(_main.current_menu().title_text(), "PAUSED")
 
 
+func _controls() -> ControlsFlow:
+	return _main.get_node("ControlsFlow") as ControlsFlow
+
+
+func _card() -> ControlsCard:
+	return _controls().first_run_card(_main.get_node("HUD") as CanvasLayer)
+
+
 func test_pause_controls_page_opens_and_returns_to_pause() -> void:
 	_main.start_new_game()
 	_main.pause()
-	_main.open_controls(&"pause")
+	_controls().open_controls(_main, &"pause")
 	assert_eq(_main.state_name(), &"controls")
 	assert_not_null(_main.current_menu().get_node_or_null("Centre/ControlsCard"))
-	_main.close_controls()
+	_controls().close_controls(_main)
 	assert_eq(_main.state_name(), &"paused")
 	assert_eq(_main.current_menu().title_text(), "PAUSED")
 
@@ -103,7 +111,7 @@ func test_pause_controls_page_opens_and_returns_to_pause() -> void:
 func test_first_run_card_shows_once_and_persists_on_dismiss() -> void:
 	Settings.configure_for_tests(FIRST_RUN_CFG)
 	_main.start_new_game()
-	var card: ControlsCard = _main.first_run_card()
+	var card: ControlsCard = _card()
 	assert_not_null(card)
 	if card == null:
 		return
@@ -114,7 +122,7 @@ func test_first_run_card_shows_once_and_persists_on_dismiss() -> void:
 	assert_true(loaded.load())
 	assert_true(loaded.seen_tutorial)
 	_main.start_new_game()
-	assert_null(_main.first_run_card(), "card must not reappear after dismissal")
+	assert_null(_card(), "card must not reappear after dismissal")
 
 
 func test_death_screen_appears_on_player_died() -> void:
@@ -194,10 +202,10 @@ func test_quit_to_title_clears_level_and_unpauses() -> void:
 func test_quit_to_title_dismisses_an_undismissed_first_run_card() -> void:
 	Settings.configure_for_tests(FIRST_RUN_CFG)
 	_main.start_new_game()
-	assert_not_null(_main.first_run_card())
+	assert_not_null(_card())
 	_main.quit_to_title()
 	assert_eq(_main.state_name(), &"title")
-	assert_null(_main.first_run_card(), "stray confirm on the title must not dismiss a hidden card")
+	assert_null(_card(), "stray confirm on the title must not dismiss a hidden card")
 
 	var settings := Settings.new()
 	assert_false(settings.load(), "backing out must not write a tutorial preference")
