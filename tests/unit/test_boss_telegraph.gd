@@ -73,6 +73,21 @@ func test_radius_and_duration_come_from_the_ground_hit_area() -> void:
 	assert_almost_eq(leap_decal.global_position.distance_to(landing), 0.0, 0.001)
 
 
+func test_ring_centres_on_strike_point_in_boss_local_space_when_rotated() -> void:
+	# Grukk yaws toward the player. hit_offset is in HIS local space, so the ring
+	# must follow that yaw; world-axis placement lands it beside the real hitbox.
+	var boss: BossBase = _boss()
+	boss.rotate_y(PI * 0.5)
+	var slam: BossMoveData = load(MOVE_PATHS[0]) as BossMoveData
+	var slam_decal: BossTelegraph = _decal(boss, slam)
+	var slam_strike: Vector3 = boss.global_transform * Vector3(0, BossTelegraph.GROUND_OFFSET, -1.4)
+	assert_almost_eq(slam_decal.global_position.distance_to(slam_strike), 0.0, 0.001)
+	var leap: BossMoveData = load(MOVE_PATHS[2]) as BossMoveData
+	var leap_decal: BossTelegraph = _decal(boss, leap)
+	var landing: Vector3 = boss.global_transform * Vector3(0, BossTelegraph.GROUND_OFFSET, -2)
+	assert_almost_eq(leap_decal.global_position.distance_to(landing), 0.0, 0.001)
+
+
 func test_ring_grows_over_the_windup_and_reaches_full_radius() -> void:
 	var boss: BossBase = _boss()
 	var move: BossMoveData = load(MOVE_PATHS[0]) as BossMoveData

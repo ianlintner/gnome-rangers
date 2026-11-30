@@ -70,9 +70,11 @@ func configure(boss: BossBase, move: BossMoveData) -> void:
 	duration = maxf(attack.windup, 0.001)
 	var strike: Vector3 = attack.hit_offset
 	strike.y = 0.0
-	# World-fixed: a child of the boss would inherit his turn and any leap drift.
+	# World-fixed: placed once at windup start from the boss's current transform, so
+	# it never inherits his turn or leap drift (and does not chase him mid-windup).
+	# hit_offset is boss-local (-Z forward); apply his basis before projecting to ground.
 	top_level = true
-	global_position = boss.global_position + strike + Vector3.UP * GROUND_OFFSET
+	global_position = boss.global_position + boss.global_basis * strike + Vector3.UP * GROUND_OFFSET
 	_set_fill(0.0)
 	_edge.scale = Vector3(radius, 1.0, radius)
 	if _runner != null:
