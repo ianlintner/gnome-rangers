@@ -98,6 +98,7 @@ assets:
   cat_mount:
     kind: mount
     rim_light: true # black fur: post-import adds fx/materials/rim_light_pass.tres (PLAN rim-light rule)
+    matte_black: true # post-import uses fx/shaders/cat_fur.gdshader: dark fur, no sky/fog wash, in-shader rim
     mode: text-to-3d
     ai_model: meshy-7.1
     previews: 3

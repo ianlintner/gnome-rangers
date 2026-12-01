@@ -6,8 +6,16 @@ extends EditorScenePostImport
 ##   clips: [{name, meshy_clip, loop, ...}]  `meshy_clip` is the name inside the GLB and `name`
 ##          the project name (`idle`, `walk`, `attack_light_1`, ...).
 ##   rim_light: true for dark actors; adds the shared rim-light next pass (PLAN art direction).
+##   matte_black: true for the cat mount; replaces Meshy's material with a dedicated
+##               black-fur shader that ignores sky/fog wash and keeps a lit rim.
 
 const RIM_PASS: String = "res://fx/materials/rim_light_pass.tres"
+const CAT_FUR_SHADER: String = "res://fx/shaders/cat_fur.gdshader"
+## Kept explicit on the material (not just shader defaults) so imports stay inspectable.
+const FUR_TINT: Color = Color(0.10, 0.11, 0.13, 1.0)
+const FUR_RIM_COLOR: Color = Color(0.62, 0.75, 0.80, 1.0)
+const FUR_RIM_STRENGTH: float = 0.42
+const FUR_RIM_POWER: float = 4.0
 
 
 func _post_import(scene: Node) -> Object:
@@ -19,6 +27,8 @@ func _post_import(scene: Node) -> Object:
 		_rename_clips(node as AnimationPlayer, doc.get("clips", []))
 	if doc.get("rim_light", false):
 		_add_rim_light(scene)
+	if doc.get("matte_black", false):
+		_apply_matte_black(scene)
 	return scene
 
 
@@ -43,6 +53,39 @@ func _rename_clips(player: AnimationPlayer, clips: Array) -> void:
 			library.rename_animation(source, target)
 		var anim: Animation = library.get_animation(target)
 		anim.loop_mode = Animation.LOOP_LINEAR if entry.get("loop", false) else Animation.LOOP_NONE
+
+
+func _apply_matte_black(scene: Node) -> void:
+	## Meshy writes its orange albedo variant into both METALLIC and ROUGHNESS and leaves the
+	## glTF material at metallic=1.0. Tinting that StandardMaterial3D still reads tan under
+	## the HIGH-tier sky/SDFGI/fog, so use a dedicated fur shader that keeps only the dark
+	## albedo detail, scene-lit diffuse and a small grazing rim for ground separation.
+	var shader: Shader = load(CAT_FUR_SHADER) as Shader
+	if shader == null:
+		push_warning("humanoid_post_import: missing %s" % CAT_FUR_SHADER)
+		return
+	for node: Node in scene.find_children("*", "MeshInstance3D", true, true):
+		var instance: MeshInstance3D = node as MeshInstance3D
+		var mesh: Mesh = instance.mesh
+		if mesh == null:
+			continue
+		for surface: int in range(mesh.get_surface_count()):
+			var material: StandardMaterial3D = (
+				mesh.surface_get_material(surface) as StandardMaterial3D
+			)
+			if material == null:
+				continue
+			var albedo: Texture2D = material.get_texture(BaseMaterial3D.TEXTURE_ALBEDO)
+			if albedo == null:
+				continue
+			var fur: ShaderMaterial = ShaderMaterial.new()
+			fur.shader = shader
+			fur.set_shader_parameter(&"albedo", albedo)
+			fur.set_shader_parameter(&"tint", FUR_TINT)
+			fur.set_shader_parameter(&"rim_color", FUR_RIM_COLOR)
+			fur.set_shader_parameter(&"rim_strength", FUR_RIM_STRENGTH)
+			fur.set_shader_parameter(&"rim_power", FUR_RIM_POWER)
+			mesh.surface_set_material(surface, fur)
 
 
 func _add_rim_light(scene: Node) -> void:

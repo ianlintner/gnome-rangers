@@ -952,6 +952,7 @@ def main() -> None:
     export(obj, arm, out)
     document = {
         "rim_light": True,
+        "matte_black": True,
         "clips": [
             {"name": name, "meshy_clip": name, "loop": loop, "frames": frames, "fps": FPS}
             for name, frames, loop in clip_list

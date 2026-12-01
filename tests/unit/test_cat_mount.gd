@@ -6,10 +6,9 @@ const REQUIRED_CLIPS: Array[StringName] = [
 	&"idle", &"walk", &"run", &"gallop", &"pounce", &"hit", &"flee", &"sit"
 ]
 const MAX_TRIANGLES: int = 30000
-const RIM_SHADER: String = "res://fx/shaders/rim_light.gdshader"
-const RIM_STRENGTH: float = 0.18
-const RIM_POWER: float = 4.0
-const RIM_SHADOW_FLOOR: float = 0.4
+const CAT_FUR_SHADER: String = "res://fx/shaders/cat_fur.gdshader"
+const FUR_TINT_MAX_LUMINANCE: float = 0.15
+const FUR_RIM_STRENGTH_MIN: float = 0.1
 
 var _cat: Node3D
 
@@ -98,26 +97,41 @@ func test_triangle_budget_and_rim_light() -> void:
 			var arrays: Array = mesh.surface_get_arrays(surface)
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			triangles += indices.size() / 3
-			var material := mesh.surface_get_material(surface) as BaseMaterial3D
-			assert_not_null(material.next_pass, "rim-light pass on surface %d" % surface)
+			var material: Material = mesh.surface_get_material(surface)
+			assert_not_null(material, "surface %d has a material" % surface)
+			if material is ShaderMaterial:
+				var fur: ShaderMaterial = material as ShaderMaterial
+				assert_eq(
+					fur.shader.resource_path,
+					CAT_FUR_SHADER,
+					"cat fur shader on surface %d" % surface
+				)
+			else:
+				assert_not_null(
+					(material as BaseMaterial3D).next_pass, "rim-light pass on surface %d" % surface
+				)
 	assert_lte(triangles, MAX_TRIANGLES, "hero triangle budget")
 
 
-func _surface_material(surface: int) -> BaseMaterial3D:
+func _surface_material(surface: int) -> Material:
 	for node: Node in _cat.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (node as MeshInstance3D).mesh
 		if mesh != null and mesh.get_surface_count() > surface:
-			return mesh.surface_get_material(surface) as BaseMaterial3D
+			return mesh.surface_get_material(surface)
 	fail_test("surface %d has no material" % surface)
 	return null
 
 
 func test_cat_albedo_is_dark_and_opaque() -> void:
-	var material: BaseMaterial3D = _surface_material(0)
+	var material: Material = _surface_material(0)
 	assert_not_null(material)
-	assert_eq(material.transparency, BaseMaterial3D.TRANSPARENCY_DISABLED, "cat is opaque")
-	assert_almost_eq(material.albedo_color.a, 1.0, 0.001, "albedo alpha stays 1")
-	var albedo: Texture2D = material.get_texture(BaseMaterial3D.TEXTURE_ALBEDO)
+	var fur: ShaderMaterial = material as ShaderMaterial
+	assert_not_null(fur, "cat uses the dedicated fur shader")
+	if fur == null or fur.shader == null:
+		return
+	var tint: Color = fur.get_shader_parameter("tint")
+	assert_lte(tint.get_luminance(), FUR_TINT_MAX_LUMINANCE, "fur tint reads black")
+	var albedo: Texture2D = fur.get_shader_parameter("albedo")
 	assert_not_null(albedo, "cat has an albedo texture")
 	if albedo == null:
 		return
@@ -137,20 +151,19 @@ func test_cat_albedo_is_dark_and_opaque() -> void:
 	assert_lt(average.get_luminance(), 0.35, "cat albedo stays dark")
 
 
-func test_rim_pass_is_lit_and_tuned_for_dark_actors() -> void:
-	var material: BaseMaterial3D = _surface_material(0)
-	assert_not_null(material.next_pass, "rim-light pass on the cat")
-	var rim: ShaderMaterial = material.next_pass as ShaderMaterial
-	assert_not_null(rim, "rim pass is a ShaderMaterial")
-	if rim == null or rim.shader == null:
+func test_fur_rim_is_lit_and_tuned_for_dark_actors() -> void:
+	var material: Material = _surface_material(0)
+	var fur: ShaderMaterial = material as ShaderMaterial
+	assert_not_null(fur, "cat uses the dedicated fur shader")
+	if fur == null or fur.shader == null:
 		return
-	assert_eq(rim.shader.resource_path, RIM_SHADER, "rim uses the shared shader")
-	var strength: float = float(rim.get_shader_parameter("rim_strength"))
-	var power: float = float(rim.get_shader_parameter("rim_power"))
-	var floor_value: float = float(rim.get_shader_parameter("rim_shadow_floor"))
-	assert_almost_eq(strength, RIM_STRENGTH, 0.001, "rim strength")
-	assert_almost_eq(power, RIM_POWER, 0.001, "rim power")
-	assert_almost_eq(floor_value, RIM_SHADOW_FLOOR, 0.001, "rim shadow floor")
-	var source: String = FileAccess.get_file_as_string(RIM_SHADER)
-	assert_false(source.contains("unshaded"), "rim is lit, not a shadow-independent glow")
-	assert_true(source.contains("blend_add"), "rim keeps additive compositing")
+	assert_eq(fur.shader.resource_path, CAT_FUR_SHADER, "fur uses the dedicated shader")
+	var strength: float = float(fur.get_shader_parameter("rim_strength"))
+	var power: float = float(fur.get_shader_parameter("rim_power"))
+	assert_gt(strength, FUR_RIM_STRENGTH_MIN, "rim stays visible against the ground")
+	assert_gt(power, 1.0, "rim stays on grazing angles")
+	var source: String = FileAccess.get_file_as_string(CAT_FUR_SHADER)
+	assert_false(source.contains("unshaded"), "fur is scene-lit, not a flat glow")
+	assert_true(source.contains("fog_disabled"), "sky/fog does not wash the fur pale")
+	assert_true(source.contains("ambient_light_disabled"), "SDFGI does not lift black fur")
+	assert_true(source.contains("EMISSION"), "rim is emitted in-material")

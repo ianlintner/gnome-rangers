@@ -1,5 +1,6 @@
 {
   "rim_light": true,
+  "matte_black": true,
   "clips": [
     {
       "name": "idle",
