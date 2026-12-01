@@ -41,10 +41,10 @@ func _ready() -> void:
 	anchor_right = 0.5
 	anchor_top = 1.0
 	anchor_bottom = 1.0
-	offset_left = -220.0
-	offset_right = 220.0
-	offset_top = -70.0
-	offset_bottom = -24.0
+	offset_left = -190.0
+	offset_right = 190.0
+	offset_top = -152.0
+	offset_bottom = -112.0
 
 	EventBus.interaction_target_changed.connect(_on_interaction_target_changed)
 	EventBus.mount_prompt_changed.connect(_on_mount_prompt_changed)
