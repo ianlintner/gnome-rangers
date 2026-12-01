@@ -90,18 +90,19 @@ func _build() -> void:
 	title.add_theme_color_override("font_color", Palette.RIM_LIGHT)
 	column.add_child(title)
 
-	var legend := Label.new()
-	legend.text = "KB / MOUSE                    GAMEPAD"
-	legend.add_theme_font_size_override("font_size", 11)
-	legend.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
-	column.add_child(legend)
-
 	var grid := GridContainer.new()
 	grid.name = "Glyphs"
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 2)
 	column.add_child(grid)
+
+	for header_text: String in ["ACTION", "KB / MOUSE", "GAMEPAD"]:
+		var header := Label.new()
+		header.text = header_text
+		header.add_theme_font_size_override("font_size", 12)
+		header.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
+		grid.add_child(header)
 
 	for group: Dictionary in GROUPS:
 		var actions: Array = group["actions"]
@@ -131,8 +132,15 @@ func _build() -> void:
 			}
 
 	var hint := Label.new()
-	hint.text = "PRESS ANY CONFIRM KEY TO CONTINUE"
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.name = "DismissHint"
+	hint.text = (
+		"Press %s  (pad %s) to dismiss"
+		% [
+			glyphs_for_actions(CONFIRM_ACTIONS, false),
+			glyphs_for_actions(CONFIRM_ACTIONS, true),
+		]
+	)
+	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
 	hint.visible = show_dismiss_hint
 	column.add_child(hint)
@@ -193,9 +201,9 @@ func layout_as_hud_overlay() -> void:
 	anchor_top = 1.0
 	anchor_bottom = 1.0
 	offset_left = 24.0
-	offset_top = -360.0
-	offset_right = 470.0
-	offset_bottom = -24.0
+	offset_top = -456.0
+	offset_right = 436.0
+	offset_bottom = -112.0
 
 
 ## Places the card as the right-hand page of a MenuScreen.

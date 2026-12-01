@@ -46,6 +46,8 @@ func _ready() -> void:
 	var centre := VBoxContainer.new()
 	centre.name = "Centre"
 	centre.set_anchors_preset(Control.PRESET_CENTER)
+	centre.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	centre.grow_vertical = Control.GROW_DIRECTION_BOTH
 	centre.custom_minimum_size = Vector2(420.0, 0.0)
 	centre.add_theme_constant_override(&"separation", 12)
 	add_child(centre)
