@@ -17,6 +17,11 @@ const SEED: int = 20261126
 const GAME_FRAMES: int = 420 * 60
 ## Wall-clock milliseconds a single run may take before it is failed as too slow.
 const WALL_BUDGET_MS: int = 60000
+## Jolt's fixed job pool can saturate on a loaded host.  Godot logs a warning
+## that GUT records as an engine error, though the deterministic fight below is
+## unaffected.  Only this exact message is acknowledged; every other unexpected
+## error still fails the test.
+const JOLT_JOB_POOL_TEXT: String = "Jolt Physics job system exceeded the maximum number of jobs"
 
 var _main: GameFlow = null
 var _level: RootfallHollow = null
@@ -120,6 +125,15 @@ func _report_metrics() -> void:
 	print(_bot.metrics.summary_line())
 
 
+## GUT inspects tracked errors after the test body returns, so acknowledge the
+## known Jolt warning at the very end of each fight.  Errors are matched by
+## text only: an unrelated engine error is left unhandled and still fails.
+func _acknowledge_expected_engine_warnings() -> void:
+	for err: GutTrackedError in get_errors():
+		if err.contains_text(JOLT_JOB_POOL_TEXT):
+			err.handled = true
+
+
 ## Balance ranges are asserted on the committed default seed. An explicit `BOT_SEED`
 ## run is a measurement pass over another seed, so it skips these default-seed gates.
 func _assert_duration(low: float, high: float, label: String) -> void:
@@ -153,6 +167,7 @@ func test_on_foot_bot_defeats_grukk() -> void:
 	assert_gt(_bot.hits[&"melee"], 0, "melee landed")
 	assert_gt(_bot.hits[&"arrow"], 0, "arrows landed")
 	assert_gt(_bot.dodges, 0, "telegraphed moves were dodged")
+	_acknowledge_expected_engine_warnings()
 
 
 func test_mounted_bot_defeats_grukk() -> void:
@@ -165,6 +180,7 @@ func test_mounted_bot_defeats_grukk() -> void:
 	assert_gt(_bot.mounts, 0, "the bot called and mounted the cat")
 	assert_gt(_bot.hits[&"pounce"], 0, "pounces landed")
 	assert_gt(_bot.hits[&"mounted_arrow"], 0, "arrows from the saddle landed")
+	_acknowledge_expected_engine_warnings()
 
 
 func test_idle_bot_dies_and_respawns_at_the_checkpoint_with_grukk_reset() -> void:
@@ -196,3 +212,41 @@ func test_idle_bot_dies_and_respawns_at_the_checkpoint_with_grukk_reset() -> voi
 	assert_false(_level.fog_gate.is_sealed(), "the arena is open")
 	var spawn: Node3D = _level.fog_gate.get_node("BossSpawn") as Node3D
 	assert_lt(boss.global_position.distance_to(spawn.global_position), 0.5, "Grukk at his spawn")
+	_acknowledge_expected_engine_warnings()
+
+
+## Unit-level guard for the Jolt de-flake: the acknowledgement helper must
+## consume ONLY the known job-pool saturation warning.  An unrelated engine
+## error is deliberately left unhandled so GUT still fails a test on a real
+## fault.  Synthetic errors are injected through GUT's own tracker, so this
+## exercises the exact objects `_is_error_failable` inspects after a test.
+func test_engine_warning_acknowledgement_only_consumes_jolt_job_pool() -> void:
+	var jolt: GutTrackedError = gut.error_tracker.add_error(
+		"jolt_job_system",
+		"modules/jolt_physics/spaces/jolt_job_system.cpp",
+		123,
+		(
+			"Jolt Physics job system exceeded the maximum number of jobs."
+			+ " Waiting for jobs to become available..."
+		),
+		"",
+		false,
+		1,
+		[]
+	)
+	var unrelated: GutTrackedError = gut.error_tracker.add_error(
+		"real_fault",
+		"res://some/gameplay.gd",
+		42,
+		"An unrelated engine error that must still fail the test",
+		"",
+		false,
+		1,
+		[]
+	)
+	_acknowledge_expected_engine_warnings()
+	assert_true(jolt.handled, "the known Jolt job-pool warning is acknowledged")
+	assert_false(unrelated.handled, "an unrelated engine error must still fail the test")
+	# This unit test injected the unrelated fault itself; consume it so the
+	# synthetic error does not fail this test.
+	unrelated.handled = true
