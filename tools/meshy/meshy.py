@@ -862,7 +862,8 @@ def finalize_animation(name: str, spec: dict[str, Any]) -> None:
         }
         for clip, meshy_name in zip(flat, meshy_names)
     ]
-    document = {"rim_light": bool(spec.get("rim_light", False)), "clips": clips}
+    document = {"rim_light": bool(spec.get("rim_light", False)),
+                "matte_black": bool(spec.get("matte_black", False)), "clips": clips}
     (asset_dir(spec) / "import.json").write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     print(f"  wrote  {final.relative_to(REPO_ROOT)} and import.json ({len(clips)} clips)")
 
