@@ -42,7 +42,10 @@ func may_engage() -> bool:
 			continue
 		bot.encounter = spot
 		bot.target = mob
-		bot.mob_hits = {&"melee": 0, &"mob_arrow": 0}
+		# Accumulate across spots: the approach test asserts one run taught melee and
+		# arrow-on-mob, and the pair spot deliberately skips the bow phase.
+		if bot.mob_hits.is_empty():
+			bot.mob_hits = {&"melee": 0, &"mob_arrow": 0}
 		_engage_mark = bot.approach_combat_time
 		bot.watch_target(mob)
 		if bot.player.mount != null:
