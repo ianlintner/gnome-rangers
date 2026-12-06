@@ -13,12 +13,24 @@ const DODGE_LEAD: float = 0.07
 const PUNISH_REACH: float = 1.5
 ## Stamina always kept back for the next dodge, on top of the dodge's own cost.
 const STAMINA_RESERVE: float = 6.0
+## Game seconds of continuous circling with no clear shot before the bot breaks the deadlock
+## by sprinting around the cover instead of walking (which the boss's mirror strafe matches).
+const CIRCLE_DEADLOCK_S: float = 2.5
+## Minimum seconds to hold one orbit direction before the bot may reverse it.
+const ORBIT_COMMIT_S: float = 2.0
 ## Evasion headings tried in order (degrees from straight away, turned towards the centre).
 const EVADE_ANGLES: Array[float] = [60.0, -60.0, 100.0, -100.0, 0.0, 140.0, -140.0]
 const RING_EVADE_ANGLES: Array[float] = [0.0, 30.0, -30.0, 60.0, -60.0, 100.0, -100.0]
 
 var bot: FightBot = null
 var _tactics: Array[Callable] = []
+## Game seconds accumulated with no clear shot; reset whenever the bow reaches the boss.
+var _no_shot_time: float = 0.0
+## Orbit direction committed to while circling cover, so the bot sweeps the same way for long
+## enough to walk past a log instead of flipping sign every tick and jogging in place. Flipped
+## only after a full sweep, so the net drift stays monotonic until the bow clears.
+var _cover_orbit_sign: float = 1.0
+var _cover_orbit_age: float = 0.0
 
 
 func _init(owner: FightBot) -> void:
@@ -54,6 +66,7 @@ func dodge_if_threatened() -> bool:
 	if player.stamina.current < player.stats.dodge_stamina_cost or player.stamina.is_winded():
 		return false
 	bot.input.hold(&"aim", false)
+	bot.input.hold(&"sprint", false)
 	bot.input.steer(evade_direction(), bot.view())
 	if bot.input.tap(&"dodge"):
 		bot.dodges += 1
@@ -94,11 +107,16 @@ func _open_with_melee() -> bool:
 	return true
 
 
-## No lock means no line of sight (cover in the way): circle round it.
+## Fall through to shoot/melee when the bow already has a line to the boss. A lost lock-on, on
+## its own, must not trigger circling: the lock ray (eye to chest) and the bow shot (reticle +
+## flight to head) disagree when the boss is close or mid-step, so `locked()` is the wrong
+## proxy. Only a genuine blocked shot circles. When circling has failed to open a shot for
+## [constant CIRCLE_DEADLOCK_S], the bot sprints it, out-running the boss's mirror strafe to
+## actually clear the cover (a fallen log) instead of walking in place behind it.
 func _find_line_of_sight() -> bool:
-	if bot.locked() or _distance() <= MELEE_RANGE:
+	if _distance() <= MELEE_RANGE or bot.clear_shot():
 		return false
-	_move(_circle())
+	_circle_for_cover()
 	return true
 
 
@@ -138,12 +156,14 @@ func _shoot() -> bool:
 	if distance < ARROW_RANGE.x or distance > ARROW_RANGE.y:
 		return false
 	if not bot.clear_shot():
-		_move(_circle())  # cover (or the camera's view of it) is in the way
+		_circle_for_cover()  # cover (or the camera's view of it) is in the way
 		return true
 	if bot.player.stamina.current < bot.player.bow.data.arrow_attack.stamina_cost + _reserve():
 		return false
+	bot.input.hold(&"sprint", false)
 	bot.input.steer(Vector3.ZERO, bot.view())
 	bot.shoot()
+	_no_shot_time = 0.0
 	return true
 
 
@@ -153,17 +173,37 @@ func _keep_band() -> bool:
 	return true
 
 
-## Sideways round Grukk, drifting towards the open arena centre: Grukk walks straight at the
-## player and snags on cover rocks, so this unpins both and reopens the line for the bow.
-func _circle() -> Vector3:
+## Circles for a bow line. Once the bot has walked the same circle without a clear shot for
+## [constant CIRCLE_DEADLOCK_S], it widens the circle (spiralling out) and sprints, so it stops
+## trailing the boss's mirror strafe and actually sweeps round cover such as a fallen log. The
+## orbit direction is committed for [constant ORBIT_COMMIT_S] before it may reverse: flipping
+## on every tick (as [method FightBot.orbit_sign] does when the bot sits near the arena centre)
+## makes the bot jog back and forth in place, never clearing the log that hides the boss.
+func _circle_for_cover() -> void:
+	_no_shot_time += bot.get_physics_process_delta_time()
+	_cover_orbit_age += bot.get_physics_process_delta_time()
+	if _cover_orbit_age >= ORBIT_COMMIT_S:
+		_cover_orbit_sign = bot.orbit_sign()
+		_cover_orbit_age = 0.0
+	var stuck: bool = _no_shot_time > CIRCLE_DEADLOCK_S
 	var to_centre: Vector3 = FightBot.flat(bot.level.arena_center() - bot.player.global_position)
 	var drift: Vector3 = to_centre.normalized() * clampf(to_centre.length() / 8.0, 0.0, 1.0)
-	var circle: Vector3 = FightBot.side(_to_boss()).normalized() * bot.orbit_sign() + drift
-	return bot.clear_heading(bot.player, circle, FightBot.AROUND_ANGLES)
+	var away: Vector3 = -_to_boss().normalized() * (0.6 if stuck else 0.0)
+	var circle: Vector3 = FightBot.side(_to_boss()).normalized() * _cover_orbit_sign + drift + away
+	var heading: Vector3 = bot.clear_heading(bot.player, circle, FightBot.AROUND_ANGLES)
+	bot.input.hold(&"aim", false)
+	var can_sprint: bool = (
+		stuck
+		and not bot.player.stamina.is_winded()
+		and bot.player.stamina.current >= _reserve() + bot.player.stats.sprint_stamina_per_second
+	)
+	bot.input.hold(&"sprint", can_sprint)
+	bot.input.steer(heading, bot.view())
 
 
 func _move(direction: Vector3) -> void:
 	bot.input.hold(&"aim", false)
+	bot.input.hold(&"sprint", false)
 	bot.input.steer(direction, bot.view())
 
 
