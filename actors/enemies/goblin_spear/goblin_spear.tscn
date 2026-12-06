@@ -1,0 +1,191 @@
+[gd_scene load_steps=28 format=3]
+
+[ext_resource type="Script" path="res://actors/enemies/mob_base/mob_base.gd" id="1_mob"]
+[ext_resource type="CombatStats" path="res://actors/enemies/goblin_spear/spear_stats.tres" id="2_stats"]
+[ext_resource type="BossMoveData" path="res://actors/enemies/goblin_spear/moves/poke.tres" id="3_poke"]
+[ext_resource type="BossMoveData" path="res://actors/enemies/goblin_spear/moves/lunge.tres" id="4_lunge"]
+[ext_resource type="Script" path="res://core/components/health_component.gd" id="6_health"]
+[ext_resource type="Script" path="res://core/components/poise_component.gd" id="7_poise"]
+[ext_resource type="Script" path="res://core/components/hitbox_component.gd" id="8_hitbox"]
+[ext_resource type="Script" path="res://core/components/attack_runner.gd" id="9_runner"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_brain.gd" id="10_brain"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_phase_controller.gd" id="11_phase"]
+[ext_resource type="Script" path="res://core/state_machine/state_machine.gd" id="12_sm"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_hurtbox.gd" id="13_hurtbox"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/idle_state.gd" id="14_idle"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/approach_state.gd" id="15_approach"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/strafe_state.gd" id="16_strafe"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/attack_state.gd" id="17_attack"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/staggered_state.gd" id="18_staggered"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/phase_transition_state.gd" id="19_phase_transition"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/dead_state.gd" id="20_dead"]
+[ext_resource type="PackedScene" path="res://assets/characters/grukk_orc_brute/grukk_orc_brute.glb" id="21_model"]
+[ext_resource type="Script" path="res://core/components/lock_on_target.gd" id="22_lock"]
+[ext_resource type="Script" path="res://actors/enemies/goblin_spear/spear_prop_tint.gd" id="23_tint"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 0.45
+height = 1.7
+
+[sub_resource type="BoxShape3D" id="head_shape"]
+size = Vector3(0.45, 0.45, 0.45)
+
+[sub_resource type="CylinderMesh" id="shaft_mesh"]
+top_radius = 0.035
+bottom_radius = 0.035
+height = 2.1
+
+[sub_resource type="CylinderMesh" id="blade_mesh"]
+top_radius = 0.0
+bottom_radius = 0.1
+height = 0.42
+radial_segments = 8
+rings = 1
+
+[sub_resource type="Animation" id="anim_idle"]
+resource_name = "idle"
+length = 1.0
+loop_mode = 1
+
+[sub_resource type="Animation" id="anim_walk"]
+resource_name = "walk"
+length = 1.0
+loop_mode = 1
+
+[sub_resource type="Animation" id="anim_poke"]
+resource_name = "attack_poke"
+length = 0.7
+
+[sub_resource type="Animation" id="anim_lunge"]
+resource_name = "attack_lunge"
+length = 1.98
+
+[sub_resource type="Animation" id="anim_death"]
+resource_name = "death"
+length = 1.0
+
+[sub_resource type="AnimationLibrary" id="anim_lib"]
+_data = {
+&"idle": SubResource("anim_idle"),
+&"walk": SubResource("anim_walk"),
+&"attack_poke": SubResource("anim_poke"),
+&"attack_lunge": SubResource("anim_lunge"),
+&"death": SubResource("anim_death")
+}
+
+[node name="GoblinSpear" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("1_mob")
+stats = ExtResource("2_stats")
+base_moves = [ExtResource("3_poke"), ExtResource("4_lunge")]
+phases = []
+walk_speed = 2.6
+strafe_speed = 1.8
+approach_stop_distance = 3.0
+leash_radius = 20.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("body_shape")
+
+[node name="Model" type="Node3D" parent="."]
+
+[node name="SpearGlb" parent="Model" instance=ExtResource("21_model")]
+transform = Transform3D(0.55, 0, 0, 0, 0.55, 0, 0, 0, 0.55, 0, 0, 0)
+
+[node name="Shaft" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.42, 1.0, -0.15)
+mesh = SubResource("shaft_mesh")
+script = ExtResource("23_tint")
+part = "shaft"
+
+[node name="Blade" type="MeshInstance3D" parent="Model"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.42, 1.0, -1.32)
+mesh = SubResource("blade_mesh")
+script = ExtResource("23_tint")
+part = "blade"
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Model"]
+libraries = {
+"": SubResource("anim_lib")
+}
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("6_health")
+
+[node name="Poise" type="Node" parent="."]
+script = ExtResource("7_poise")
+
+[node name="Hitbox" type="Area3D" parent="."]
+script = ExtResource("8_hitbox")
+faction = &"enemy"
+
+[node name="AttackRunner" type="Node" parent="."]
+script = ExtResource("9_runner")
+hitbox_path = NodePath("../Hitbox")
+animation_player_path = NodePath("../Model/AnimationPlayer")
+play_animation_directly = true
+
+[node name="BossBrain" type="Node" parent="."]
+script = ExtResource("10_brain")
+turn_rate_degrees = 210.0
+
+[node name="PhaseController" type="Node" parent="."]
+script = ExtResource("11_phase")
+health_path = NodePath("../Health")
+phases = []
+
+[node name="HurtboxBody" type="Area3D" parent="."]
+script = ExtResource("13_hurtbox")
+faction = &"enemy"
+health_path = NodePath("../Health")
+poise_path = NodePath("../Poise")
+zone = &"body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HurtboxBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("body_shape")
+
+[node name="HurtboxHead" type="Area3D" parent="."]
+script = ExtResource("13_hurtbox")
+faction = &"enemy"
+damage_multiplier = 1.5
+health_path = NodePath("../Health")
+poise_path = NodePath("../Poise")
+zone = &"head"
+arrow_multiplier = 1.5
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HurtboxHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, -0.1)
+shape = SubResource("head_shape")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("12_sm")
+initial_state = &"Idle"
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("14_idle")
+
+[node name="Approach" type="Node" parent="StateMachine"]
+script = ExtResource("15_approach")
+
+[node name="Strafe" type="Node" parent="StateMachine"]
+script = ExtResource("16_strafe")
+
+[node name="Attack" type="Node" parent="StateMachine"]
+script = ExtResource("17_attack")
+
+[node name="Staggered" type="Node" parent="StateMachine"]
+script = ExtResource("18_staggered")
+
+[node name="PhaseTransition" type="Node" parent="StateMachine"]
+script = ExtResource("19_phase_transition")
+duration = 0.1
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("20_dead")
+
+[node name="LockOnTarget" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+script = ExtResource("22_lock")

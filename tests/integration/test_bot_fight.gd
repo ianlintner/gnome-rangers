@@ -270,7 +270,7 @@ func test_idle_bot_does_not_clear_encounters_and_respawns() -> void:
 	await get_tree().physics_frame
 	for spot: EncounterSpot in spots:
 		assert_false(spot.is_cleared(), "%s stays uncleared after respawn" % spot.name)
-		assert_eq(spot.mobs.size(), 1, "%s still has its mob" % spot.name)
+		assert_gte(spot.mobs.size(), 1, "%s still has its mobs" % spot.name)
 		for mob: MobBase in spot.mobs:
 			assert_false(mob.health.is_dead(), "the uncleared mob is alive again")
 			assert_eq(mob.health.current, mob.health.max_health, "the mob is back at full HP")

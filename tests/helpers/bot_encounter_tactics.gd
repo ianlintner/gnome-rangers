@@ -72,6 +72,13 @@ func step() -> void:
 		_done("spot lost")
 		return
 	if spot.is_cleared() or not is_instance_valid(bot.target) or bot.target.health.is_dead():
+		if not spot.is_cleared():
+			var next: MobBase = _nearest_live(spot)
+			if next != null:
+				bot.target = next
+				bot.watch_target(next)
+				bot.note("encounter target switch: %s" % next.name)
+				return
 		_done("cleared" if spot.is_cleared() else "mob dead")
 		return
 	if bot.player.mount != null and bot.player.mount.rider_seated:
@@ -83,9 +90,16 @@ func step() -> void:
 	bot.keep_lock()
 	var flat_delta: Vector3 = FightBot.flat(bot.target.global_position - bot.player.global_position)
 	var distance: float = flat_delta.length()
+	var live_count: int = 0
+	for mob: MobBase in spot.mobs:
+		if is_instance_valid(mob) and not mob.health.is_dead():
+			live_count += 1
 	# Bow phase: prove an arrow, then hold the mob at range while the approach combat budget
-	# accrues. The mob is leashed, so kiting inside the glade is safe and deterministic.
-	if bot.approach_combat_time - _engage_mark < MIN_COMBAT_SECONDS:
+	# accrues. A pair punishes that kiting window, so after the opening arrow close in early;
+	# the attacker token still keeps only one of the two active at a time.
+	var bow_budget: float = MIN_COMBAT_SECONDS if live_count == 1 else 0.0
+	var bow_done: bool = (bot.mob_hits.get(&"mob_arrow", 0) as int) > 0
+	if not bow_done or bot.approach_combat_time - _engage_mark < bow_budget:
 		var away: Vector3 = -flat_delta.normalized()
 		if distance < 8.0:
 			bot.input.steer(bot.clear_heading(bot.player, away, [0.0, 45.0, -45.0]), bot.view())
@@ -93,10 +107,10 @@ func step() -> void:
 		else:
 			bot.input.steer(Vector3.ZERO, bot.view())
 			bot.input.hold(&"sprint", false)
-		if (bot.mob_hits.get(&"mob_arrow", 0) as int) == 0 and bot.clear_shot():
+		if not bow_done and bot.clear_shot():
 			bot.input.hold(&"aim")
 			bot.shoot()
-		return
+			return
 	# Melee phase: close and swing until the spot clears.
 	bot.input.hold(&"aim", false)
 	if distance > 1.8:
