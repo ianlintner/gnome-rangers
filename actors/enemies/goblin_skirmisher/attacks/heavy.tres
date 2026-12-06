@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AttackData" format=3]
+
+[ext_resource type="Script" path="res://core/data/attack_data.gd" id="1_attack"]
+
+[resource]
+resource_name = "Goblin Punishable Heavy"
+script = ExtResource("1_attack")
+damage = 20.0
+poise_damage = 18.0
+windup = 0.75
+active = 0.16
+recovery = 0.85
+hit_size = Vector3(1.5, 1.5, 1.6)
+hit_offset = Vector3(0, 0.9, -1.2)
+animation_name = &"attack_heavy"

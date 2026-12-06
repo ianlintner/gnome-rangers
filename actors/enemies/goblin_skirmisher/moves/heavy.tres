@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/enemies/goblin_skirmisher/attacks/heavy.tres" id="2_attack"]
+
+[resource]
+resource_name = "goblin punishable heavy"
+script = ExtResource("1_move")
+id = &"goblin_heavy"
+min_range = 1.4
+max_range = 3.2
+weight = 1
+cooldown = 5.0
+attack = ExtResource("2_attack")
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"
+windup_animation = &"attack_heavy"

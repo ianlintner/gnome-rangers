@@ -50,10 +50,26 @@ func _ready() -> void:
 	hitbox.hit_landed.connect(_on_hit_landed)
 	poise.poise_broken.connect(_on_staggered_changed)
 	health.died.connect(_on_died)
+	_connect_resets()
+	state_machine.transition_to(&"Idle")
+
+
+## Bosses announce a win; subclasses (mobs) override this to keep the run state alone.
+func _announce_defeat() -> void:
+	GameState.mark_won()
+	EventBus.boss_defeated.emit(self)
+
+
+## Bosses reset when the player dies or a new run starts; encounter spots own mob resets.
+func _connect_resets() -> void:
 	EventBus.player_died.connect(reset_boss)
 	if not GameState.run_reset.is_connected(reset_boss):
 		GameState.run_reset.connect(reset_boss)
-	state_machine.transition_to(&"Idle")
+
+
+## Overridable gate consulted by Approach/Strafe/Idle before entering Attack.
+func may_start_attack() -> bool:
+	return true
 
 
 func _physics_process(delta: float) -> void:
@@ -220,8 +236,7 @@ func _on_died() -> void:
 	_close_shockwave()
 	if lock_target != null:
 		lock_target.enabled = false
-	GameState.mark_won()
-	EventBus.boss_defeated.emit(self)
+	_announce_defeat()
 	state_machine.transition_to(&"Dead")
 
 
