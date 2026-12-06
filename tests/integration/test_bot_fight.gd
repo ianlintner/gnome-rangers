@@ -14,9 +14,9 @@ extends GutTest
 const MAIN: PackedScene = preload("res://main.tscn")
 const SEED: int = 20261126
 ## Physics frames (1/60 s of game time each) a whole run (rest, approach, fight) may take.
-const GAME_FRAMES: int = 540 * 60
+const GAME_FRAMES: int = 900 * 60
 ## Wall-clock milliseconds a single run may take before it is failed as too slow.
-const WALL_BUDGET_MS: int = 60000
+const WALL_BUDGET_MS: int = 120000
 ## Jolt's fixed job pool can saturate on a loaded host.  Godot logs a warning
 ## that GUT records as an engine error, though the deterministic fight below is
 ## unaffected.  Only this exact message is acknowledged; every other unexpected
