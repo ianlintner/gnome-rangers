@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3 uid="uid://encounterspot001"]
+
+[ext_resource type="Script" path="res://levels/encounters/encounter_spot.gd" id="1_spot"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_spot"]
+radius = 12.0
+
+[node name="EncounterSpot" type="Node3D"]
+script = ExtResource("1_spot")
+
+[node name="Trigger" type="Area3D" parent="."]
+collision_layer = 0
+collision_mask = 10
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Trigger"]
+shape = SubResource("SphereShape3D_spot")
