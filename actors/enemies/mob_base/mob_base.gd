@@ -41,15 +41,26 @@ func may_start_attack() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if defeated or health.is_dead():
+		super._physics_process(delta)
+		return
 	_check_leash()
 	if returning_home:
 		_walk_home()
 	super._physics_process(delta)
 
 
+## A mob engaged mid-return drops the walk-home order immediately. BossBase.engage
+## ignores calls while already engaged, so this also handles encounter spots that
+## re-issue the same target after a leash-out.
+func engage(new_target: Node3D) -> void:
+	returning_home = false
+	super.engage(new_target)
+
+
 ## Drops the target when it leaves the leash so the mob can walk back to its anchor.
 func _check_leash() -> void:
-	if target == null or not engaged:
+	if defeated or health.is_dead() or target == null or not engaged:
 		return
 	if distance_to_target() > leash_radius:
 		engaged = false

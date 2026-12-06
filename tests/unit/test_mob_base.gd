@@ -208,6 +208,50 @@ func test_leash_disengages_and_returns_home() -> void:
 	assert_lt(_mob.global_position.distance_to(_mob.home_position), 1.0, "mob did not walk home")
 
 
+func test_dead_mob_does_not_slide_home_after_target_leaves_leash() -> void:
+	_mob.home_position = Vector3(10, 0, 0)
+	_mob.global_position = Vector3(12, 0, 0)
+	_mob.leash_radius = 3.0
+	var target := _target_at(_mob.global_position + Vector3(0, 0, 1))
+	_mob.engage(target)
+	await wait_physics_frames(2)
+	_mob.health.take_damage(_mob.health.current)
+	await wait_physics_frames(2)
+	var corpse_position: Vector3 = _mob.global_position
+	target.global_position = Vector3(40, 0, 0)
+	for _i: int in range(60):
+		await wait_physics_frames(1)
+	assert_lt(
+		_mob.global_position.distance_to(corpse_position),
+		0.05,
+		"a dead mob must stay where it fell, not slide home"
+	)
+	assert_false(_mob.returning_home, "a corpse must never enter the return-home path")
+
+
+func test_reengaging_while_returning_home_cancels_the_return() -> void:
+	_mob.home_position = Vector3(10, 0, 0)
+	_mob.global_position = Vector3(11.8, 0, 0)
+	_mob.leash_radius = 3.0
+	var target := _target_at(_mob.global_position + Vector3(0, 0, 1))
+	_mob.engage(target)
+	await wait_physics_frames(10)
+	target.global_position = Vector3(40, 0, 0)
+	for _i: int in range(20):
+		await wait_physics_frames(1)
+		if _mob.returning_home:
+			break
+	assert_true(_mob.returning_home, "mob should be walking home after a leash-out")
+	var fresh_target := _target_at(_mob.global_position + Vector3(1, 0, 0))
+	_mob.engage(fresh_target)
+	assert_false(_mob.returning_home, "re-engaging must cancel the walk home")
+	for _i: int in range(30):
+		await wait_physics_frames(1)
+	assert_false(_mob.returning_home, "mob resumed walking home after re-engage")
+	assert_true(_mob.engaged, "mob stayed engaged after re-engage")
+	assert_eq(_mob.target, fresh_target)
+
+
 func test_player_light_chain_kills_a_skirmisher_in_three_to_six_hits() -> void:
 	var total: float = 0.0
 	var hits: int = 0
