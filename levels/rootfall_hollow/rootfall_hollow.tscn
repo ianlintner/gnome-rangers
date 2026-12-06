@@ -24,11 +24,11 @@
 [ext_resource type="PackedScene" path="res://levels/encounters/encounter_spot.tscn" id="22_0dnjl"]
 [ext_resource type="Script" path="res://levels/encounters/encounter_spot.gd" id="23_5mcqn"]
 [ext_resource type="PackedScene" path="res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn" id="24_7w4fu"]
-[ext_resource type="PackedScene" path="res://actors/enemies/goblin_spear/goblin_spear.tscn" id="29_spear"]
 [ext_resource type="PackedScene" path="res://levels/rootfall_hollow/fog_gate.tscn" id="25_8qnf5"]
 [ext_resource type="Script" path="res://levels/rootfall_hollow/fog_gate.gd" id="26_wrv5l"]
 [ext_resource type="PackedScene" path="res://actors/bosses/orc_brute/grukk.tscn" id="27_nfaa5"]
 [ext_resource type="AudioStream" path="res://assets/audio/forest_ambient_loop.wav" id="28_elekc"]
+[ext_resource type="PackedScene" path="res://actors/enemies/goblin_spear/goblin_spear.tscn" id="29_spear"]
 [ext_resource type="NavigationMesh" path="res://levels/rootfall_hollow/navmesh.res" id="29_d3ssi"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]

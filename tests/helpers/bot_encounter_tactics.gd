@@ -95,21 +95,22 @@ func step() -> void:
 		if is_instance_valid(mob) and not mob.health.is_dead():
 			live_count += 1
 	# Bow phase: prove an arrow, then hold the mob at range while the approach combat budget
-	# accrues. A pair punishes that kiting window, so after the opening arrow close in early;
+	# accrues. A pair punishes that kiting window, so skip it entirely and close in early;
 	# the attacker token still keeps only one of the two active at a time.
-	var bow_budget: float = MIN_COMBAT_SECONDS if live_count == 1 else 0.0
-	var bow_done: bool = (bot.mob_hits.get(&"mob_arrow", 0) as int) > 0
-	if not bow_done or bot.approach_combat_time - _engage_mark < bow_budget:
-		var away: Vector3 = -flat_delta.normalized()
-		if distance < 8.0:
-			bot.input.steer(bot.clear_heading(bot.player, away, [0.0, 45.0, -45.0]), bot.view())
-			bot.input.hold(&"sprint", true)
-		else:
-			bot.input.steer(Vector3.ZERO, bot.view())
-			bot.input.hold(&"sprint", false)
-		if not bow_done and bot.clear_shot():
-			bot.input.hold(&"aim")
-			bot.shoot()
+	if live_count == 1:
+		var bow_budget: float = MIN_COMBAT_SECONDS
+		var bow_done: bool = (bot.mob_hits.get(&"mob_arrow", 0) as int) > 0
+		if not bow_done or bot.approach_combat_time - _engage_mark < bow_budget:
+			var away: Vector3 = -flat_delta.normalized()
+			if distance < 8.0:
+				bot.input.steer(bot.clear_heading(bot.player, away, [0.0, 45.0, -45.0]), bot.view())
+				bot.input.hold(&"sprint", true)
+			else:
+				bot.input.steer(Vector3.ZERO, bot.view())
+				bot.input.hold(&"sprint", false)
+			if not bow_done and bot.clear_shot():
+				bot.input.hold(&"aim")
+				bot.shoot()
 			return
 	# Melee phase: close and swing until the spot clears.
 	bot.input.hold(&"aim", false)
