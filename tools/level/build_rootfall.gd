@@ -12,6 +12,8 @@ extends Node
 const LEVEL_SCENE: String = "res://levels/rootfall_hollow/rootfall_hollow.tscn"
 const CHECKPOINT_SCENE: String = "res://levels/checkpoint/checkpoint.tscn"
 const FOG_GATE_SCENE: String = "res://levels/rootfall_hollow/fog_gate.tscn"
+const ENCOUNTER_SPOT_SCENE: String = "res://levels/encounters/encounter_spot.tscn"
+const GOBLIN_SCENE: String = "res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn"
 const NAVMESH_PATH: String = "res://levels/rootfall_hollow/navmesh.res"
 const ENVIRONMENT_PATH: String = "res://fx/environment/forest_day.tres"
 const TEXTURES: String = "res://assets/textures/%s/%s_%s.jpg"
@@ -91,6 +93,7 @@ func _build_level() -> Node3D:
 	_add_decals(level)
 	_add_foliage(level)
 	_add_markers(level)
+	_add_encounters(level)
 	_add_gate(level)
 	var audio := AudioStreamPlayer.new()
 	audio.name = "AmbientLoop"
@@ -299,6 +302,23 @@ func _add_markers(level: Node3D) -> void:
 		marker.position = entry[1]
 		_attach(level, marker)
 	(level.get_node("PlayerStart") as Node3D).rotation.y = PI  # face down the path (-Z)
+
+
+## One encounter spot in each of the first two approach glades. Waypoint 2 and 5 anchors
+## sit on the baked path; the spawn offset is zero so the skirmisher starts on that path too.
+func _add_encounters(level: Node3D) -> void:
+	var encounters := Node3D.new()
+	encounters.name = "Encounters"
+	_attach(level, encounters)
+	var spot_scene := load(ENCOUNTER_SPOT_SCENE) as PackedScene
+	var goblin := load(GOBLIN_SCENE) as PackedScene
+	for waypoint: int in [2, 5]:
+		var spot := spot_scene.instantiate() as EncounterSpot
+		spot.name = "EncounterSpot%d" % waypoint
+		spot.position = RootfallLayout.path_point(waypoint)
+		spot.mob_scenes = [goblin]
+		encounters.add_child(spot)
+		spot.owner = level
 
 
 func _add_gate(level: Node3D) -> void:

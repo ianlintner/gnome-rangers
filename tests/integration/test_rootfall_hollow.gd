@@ -8,6 +8,47 @@ const PLAYER: PackedScene = preload("res://actors/player/player.tscn")
 var _level: Node3D = null
 
 
+func _spots() -> Array[EncounterSpot]:
+	var result: Array[EncounterSpot] = []
+	var encounters: Node = _level.find_child("Encounters", true, false) if _level != null else null
+	if encounters == null:
+		return result
+	for child: Node in encounters.get_children():
+		var spot := child as EncounterSpot
+		if spot != null:
+			result.append(spot)
+	return result
+
+
+## Both approach glades carry one spot each, anchored to waypoints 2 and 5. Each mob stands
+## on the baked navmesh and far enough from the fog gate that it cannot chase into the arena.
+func test_approach_encounter_spots_are_placed_in_glades_two_and_five() -> void:
+	await _load_level()
+	var spots: Array[EncounterSpot] = _spots()
+	assert_eq(spots.size(), 2, "one spot per approach glade")
+	if spots.size() != 2:
+		return
+	var waypoints: Array[int] = [2, 5]
+	var map: RID = (_level.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	NavigationServer3D.map_force_update(map)
+	for i: int in range(spots.size()):
+		var spot: EncounterSpot = spots[i]
+		var anchor: Vector3 = RootfallLayout.path_point(waypoints[i])
+		assert_lt(
+			Vector2(spot.global_position.x - anchor.x, spot.global_position.z - anchor.z).length(),
+			RootfallLayout.GLADE_RADIUS,
+			"spot %d sits in glade %d" % [i, waypoints[i]]
+		)
+		assert_gt(
+			spot.global_position.z, RootfallLayout.GATE_POS.z + 30.0, "spot %d is 30 m before the gate" % i
+		)
+		assert_eq(spot.mobs.size(), 1, "spot %d has one goblin skirmisher" % i)
+		for mob: MobBase in spot.mobs:
+			assert_gt(mob.global_position.z, RootfallLayout.GATE_POS.z + 30.0, "mob never starts past the gate")
+			var closest: Vector3 = NavigationServer3D.map_get_closest_point(map, mob.global_position)
+			assert_lt(closest.distance_to(mob.global_position), 0.5, "mob stands on the navmesh")
+
+
 func before_each() -> void:
 	GameState.clear()
 
