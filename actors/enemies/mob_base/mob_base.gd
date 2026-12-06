@@ -14,6 +14,8 @@ var attack_gate: Callable = Callable()
 
 var returning_home: bool = false
 var _home_marker: Node3D = null
+## Collision layer while alive; cleared on death so a corpse never blocks the cat.
+var _live_collision_layer: int = 0
 
 
 func _ready() -> void:
@@ -21,7 +23,15 @@ func _ready() -> void:
 		home_position = global_position
 	if stats != null:
 		poise.apply_stats(stats)
+	_live_collision_layer = collision_layer
 	super._ready()
+
+
+func _on_died() -> void:
+	super._on_died()
+	# A fallen mob must not become a permanent obstacle: the cat has the mob layer in its
+	# mask and a corpse at an encounter spot pins it for the rest of the run.
+	collision_layer = 0
 
 
 func _announce_defeat() -> void:
@@ -101,6 +111,7 @@ func revive_at_home() -> void:
 func reset_boss() -> void:
 	# No "won" latch: a mob can be revived by its spot at any time.
 	defeated = false
+	collision_layer = _live_collision_layer
 	returning_home = false
 	engaged = false
 	target = null

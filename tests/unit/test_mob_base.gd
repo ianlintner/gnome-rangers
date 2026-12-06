@@ -268,6 +268,16 @@ func test_player_light_chain_kills_a_skirmisher_in_three_to_six_hits() -> void:
 	assert_signal_emitted(_mob.poise, "poise_broken")
 
 
+func test_dead_mob_stops_blocking_movement_and_revive_restores_collision() -> void:
+	assert_eq(_mob.collision_layer, 4, "live mob occupies the mob collision layer")
+	_mob.health.take_damage(_mob.health.current)
+	await wait_physics_frames(2)
+	assert_eq(_mob.collision_layer, 0, "a dead mob must not block the cat or player")
+	_mob.revive_at_home()
+	await wait_physics_frames(2)
+	assert_eq(_mob.collision_layer, 4, "revive must make the mob solid again")
+
+
 func test_revive_at_home_restores_health_idle_and_position() -> void:
 	_mob.home_position = Vector3(5, 0, 5)
 	_mob.global_position = _mob.home_position
