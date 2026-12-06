@@ -12,6 +12,8 @@ extends Node
 const LEVEL_SCENE: String = "res://levels/rootfall_hollow/rootfall_hollow.tscn"
 const CHECKPOINT_SCENE: String = "res://levels/checkpoint/checkpoint.tscn"
 const FOG_GATE_SCENE: String = "res://levels/rootfall_hollow/fog_gate.tscn"
+const ENCOUNTER_SPOT_SCENE: String = "res://levels/encounters/encounter_spot.tscn"
+const GOBLIN_SCENE: String = "res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn"
 const NAVMESH_PATH: String = "res://levels/rootfall_hollow/navmesh.res"
 const ENVIRONMENT_PATH: String = "res://fx/environment/forest_day.tres"
 const TEXTURES: String = "res://assets/textures/%s/%s_%s.jpg"
@@ -91,6 +93,7 @@ func _build_level() -> Node3D:
 	_add_decals(level)
 	_add_foliage(level)
 	_add_markers(level)
+	_add_encounters(level)
 	_add_gate(level)
 	var audio := AudioStreamPlayer.new()
 	audio.name = "AmbientLoop"
@@ -241,44 +244,20 @@ func _add_foliage(level: Node3D) -> void:
 	_attach(level, group)
 	var fern := load("res://assets/props/fern_cluster/fern_cluster.glb") as PackedScene
 	var rock := load("res://assets/props/rock_mossy/rock_mossy.glb") as PackedScene
-	var layers: Array[Dictionary] = [
-		{
-			"name": "FernsNear",
-			"scene": fern,
-			"count": 2400,
-			"height": 2.2,
-			"vis": 55.0,
-			"seed": 11,
-			"wind": true
-		},
-		{
-			"name": "FernsBig",
-			"scene": fern,
-			"count": 450,
-			"height": 4.5,
-			"vis": 95.0,
-			"seed": 12,
-			"wind": true
-		},
-		{
-			"name": "Pebbles",
-			"scene": rock,
-			"count": 1400,
-			"height": 0.4,
-			"vis": 38.0,
-			"seed": 13,
-			"wind": false
-		},
+	var layers: Array[Array] = [
+		["FernsNear", fern, 2400, 2.2, 55.0, 11, true],
+		["FernsBig", fern, 450, 4.5, 95.0, 12, true],
+		["Pebbles", rock, 1400, 0.4, 38.0, 13, false],
 	]
-	for layer: Dictionary in layers:
+	for layer: Array in layers:
 		var scatter := FoliageScatter.new()
-		scatter.name = layer["name"]
-		scatter.source_scene = layer["scene"] as PackedScene
-		scatter.count = layer["count"]
-		scatter.target_size = layer["height"]
-		scatter.visibility_end = layer["vis"]
-		scatter.seed_value = layer["seed"]
-		scatter.wind = layer["wind"]
+		scatter.name = layer[0]
+		scatter.source_scene = layer[1]
+		scatter.count = layer[2]
+		scatter.target_size = layer[3]
+		scatter.visibility_end = layer[4]
+		scatter.seed_value = layer[5]
+		scatter.wind = layer[6]
 		scatter.area = RootfallLayout.GROUND_RECT.grow(-4.0)
 		group.add_child(scatter)
 		scatter.owner = level
@@ -299,6 +278,23 @@ func _add_markers(level: Node3D) -> void:
 		marker.position = entry[1]
 		_attach(level, marker)
 	(level.get_node("PlayerStart") as Node3D).rotation.y = PI  # face down the path (-Z)
+
+
+## One encounter spot in each of the first two approach glades. Waypoint 2 and 5 anchors
+## sit on the baked path; the spawn offset is zero so the skirmisher starts on that path too.
+func _add_encounters(level: Node3D) -> void:
+	var encounters := Node3D.new()
+	encounters.name = "Encounters"
+	_attach(level, encounters)
+	var spot_scene := load(ENCOUNTER_SPOT_SCENE) as PackedScene
+	var goblin := load(GOBLIN_SCENE) as PackedScene
+	for waypoint: int in [2, 5]:
+		var spot := spot_scene.instantiate() as EncounterSpot
+		spot.name = "EncounterSpot%d" % waypoint
+		spot.position = RootfallLayout.path_point(waypoint)
+		spot.mob_scenes = [goblin]
+		encounters.add_child(spot)
+		spot.owner = level
 
 
 func _add_gate(level: Node3D) -> void:
@@ -325,16 +321,16 @@ func _bake_navigation(level: Node3D) -> void:
 	var source := NavigationMeshSourceGeometryData3D.new()
 	NavigationServer3D.parse_source_geometry_data(navmesh, source, level)
 	NavigationServer3D.bake_from_source_geometry_data(navmesh, source)
+	if ResourceSaver.save(navmesh, NAVMESH_PATH) != OK:
+		push_error("build_rootfall: failed to save %s" % NAVMESH_PATH)
+		return
+	region.navigation_mesh = load(NAVMESH_PATH) as NavigationMesh
 	print(
 		(
 			"build_rootfall: navmesh %d polygons, %d vertices"
 			% [navmesh.get_polygon_count(), navmesh.get_vertices().size()]
 		)
 	)
-	if ResourceSaver.save(navmesh, NAVMESH_PATH) != OK:
-		push_error("build_rootfall: failed to save %s" % NAVMESH_PATH)
-		return
-	region.navigation_mesh = load(NAVMESH_PATH) as NavigationMesh
 
 
 func _read_text(path: String) -> String:
@@ -355,13 +351,15 @@ func _stable_unique_ids(path: String, previous: String) -> void:
 	var id_re := RegEx.create_from_string("unique_id=\\d+")
 	var known: Dictionary = {}
 	for line: String in previous.split("\n"):
-		if line.begins_with("[node "):
-			var name_match: RegExMatch = name_re.search(line)
-			var parent_match: RegExMatch = parent_re.search(line)
-			var id_match: RegExMatch = id_re.search(line)
-			if name_match != null and id_match != null:
-				var parent: String = parent_match.get_string(1) if parent_match != null else ""
-				known["%s/%s" % [parent, name_match.get_string(1)]] = id_match.get_string(0)
+		if not line.begins_with("[node "):
+			continue
+		var name_match: RegExMatch = name_re.search(line)
+		var id_match: RegExMatch = id_re.search(line)
+		if name_match == null or id_match == null:
+			continue
+		var parent_match: RegExMatch = parent_re.search(line)
+		var parent: String = parent_match.get_string(1) if parent_match != null else ""
+		known["%s/%s" % [parent, name_match.get_string(1)]] = id_match.get_string(0)
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return

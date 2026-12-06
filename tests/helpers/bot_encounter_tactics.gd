@@ -1,0 +1,135 @@
+class_name BotEncounterTactics
+extends RefCounted
+## Approach-encounter handling for [FightBot]. Only engaged spots with a live mob inside
+## [ENGAGE_DISTANCE] claim the controls; the rest of the approach stays untouched. Mounted
+## plans dismount before joining the fight (recorded on the bot as `encounter_mode`).
+
+const ENGAGE_DISTANCE: float = 10.0
+## Spend this long in the bow portion of each approach fight: the slice's goal is at least
+## a quarter of the approach spent in combat, not two three-second cleanup kills.
+const MIN_COMBAT_SECONDS: float = 11.5
+
+var bot: FightBot = null
+var _engage_mark: float = 0.0
+
+
+func _init(owner: FightBot) -> void:
+	bot = owner
+
+
+func spots() -> Array[EncounterSpot]:
+	var result: Array[EncounterSpot] = []
+	var encounters: Node = bot.level.find_child("Encounters", true, false)
+	if encounters == null:
+		return result
+	for child: Node in encounters.get_children():
+		var spot := child as EncounterSpot
+		if spot != null:
+			result.append(spot)
+	return result
+
+
+## Called each TRAVEL tick. Returns true when control was handed to the encounter stage.
+func may_engage() -> bool:
+	for spot: EncounterSpot in spots():
+		if spot.is_cleared() or not spot.is_engaged():
+			continue
+		var mob: MobBase = _nearest_live(spot)
+		if mob == null:
+			continue
+		var body: Node3D = bot.player.mount if bot.player.mount != null else bot.player
+		if FightBot.flat(mob.global_position - body.global_position).length() > ENGAGE_DISTANCE:
+			continue
+		bot.encounter = spot
+		bot.target = mob
+		bot.mob_hits = {&"melee": 0, &"mob_arrow": 0}
+		_engage_mark = bot.approach_combat_time
+		bot.watch_target(mob)
+		if bot.player.mount != null:
+			bot.encounter_mode = "mounted"
+			bot.input.tap(&"interact")  # MountedState leaves the saddle on Interact.
+		else:
+			bot.encounter_mode = "foot"
+		bot.note(
+			(
+				"encounter %s engaged at %.1f m (%s)"
+				% [
+					spot.name,
+					FightBot.flat(mob.global_position - bot.player.global_position).length(),
+					bot.encounter_mode
+				]
+			)
+		)
+		bot.stage = FightBot.Stage.ENCOUNTER
+		return true
+	return false
+
+
+## One tick of the encounter stage: fight the mob until the spot clears, then travel on.
+func step() -> void:
+	var spot: EncounterSpot = bot.encounter
+	if spot == null:
+		_done("spot lost")
+		return
+	if spot.is_cleared() or not is_instance_valid(bot.target) or bot.target.health.is_dead():
+		_done("cleared" if spot.is_cleared() else "mob dead")
+		return
+	if bot.player.mount != null and bot.player.mount.rider_seated:
+		bot.input.hold(&"aim", false)
+		bot.input.hold(&"sprint", false)
+		bot.input.steer(Vector3.ZERO, bot.view())
+		bot.input.tap(&"interact")
+		return
+	bot.keep_lock()
+	var flat_delta: Vector3 = FightBot.flat(bot.target.global_position - bot.player.global_position)
+	var distance: float = flat_delta.length()
+	# Bow phase: prove an arrow, then hold the mob at range while the approach combat budget
+	# accrues. The mob is leashed, so kiting inside the glade is safe and deterministic.
+	if bot.approach_combat_time - _engage_mark < MIN_COMBAT_SECONDS:
+		var away: Vector3 = -flat_delta.normalized()
+		if distance < 8.0:
+			bot.input.steer(bot.clear_heading(bot.player, away, [0.0, 45.0, -45.0]), bot.view())
+			bot.input.hold(&"sprint", true)
+		else:
+			bot.input.steer(Vector3.ZERO, bot.view())
+			bot.input.hold(&"sprint", false)
+		if (bot.mob_hits.get(&"mob_arrow", 0) as int) == 0 and bot.clear_shot():
+			bot.input.hold(&"aim")
+			bot.shoot()
+		return
+	# Melee phase: close and swing until the spot clears.
+	bot.input.hold(&"aim", false)
+	if distance > 1.8:
+		bot.input.steer(flat_delta.normalized(), bot.view())
+		bot.input.hold(&"sprint", false)
+		return
+	bot.input.steer(Vector3.ZERO, bot.view())
+	if not bot.busy():
+		bot.input.tap(&"attack_light")
+
+
+func _done(reason: String) -> void:
+	bot.note("encounter done: %s" % reason)
+	bot.input.hold(&"aim", false)
+	bot.input.hold(&"sprint", false)
+	bot.target = bot.boss
+	bot.encounter = null
+	bot.stage = FightBot.Stage.TRAVEL
+	# On the mounted plan the cat was left behind to fight on foot; whistle it back.
+	if bot.encounter_mode == "mounted" and bot.cat != null and not bot.cat.health.is_dead():
+		bot.input.tap(&"call_mount")
+
+
+func _nearest_live(spot: EncounterSpot) -> MobBase:
+	var best: MobBase = null
+	var best_distance: float = INF
+	for mob: MobBase in spot.mobs:
+		if not is_instance_valid(mob) or mob.health.is_dead():
+			continue
+		var distance: float = (
+			FightBot.flat(mob.global_position - bot.player.global_position).length()
+		)
+		if distance < best_distance:
+			best = mob
+			best_distance = distance
+	return best
