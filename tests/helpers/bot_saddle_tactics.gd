@@ -56,9 +56,9 @@ func _step_off() -> bool:
 
 ## The cat cannot roll: gallop clear of any telegraphed hit that would reach the saddle.
 func _gallop_clear() -> bool:
-	if BotThreat.hit_in(bot.boss) == INF:
+	if BotThreat.hit_in(bot.target) == INF:
 		return false
-	if _distance() > BotThreat.reach(bot.boss) + POUNCE_RUN_UP * 0.5:
+	if _distance() > BotThreat.reach(bot.target) + POUNCE_RUN_UP * 0.5:
 		return false
 	bot.input.hold(&"aim", false)
 	_ride(_retreat(RETREAT_CURVE))
@@ -75,7 +75,7 @@ func _pounce() -> bool:
 		_ride(_retreat(RETREAT_CURVE))  # make room for the run-up
 		return true
 	_ride(_to_boss())
-	if ride.can_pounce(bot.boss) and bot.input.tap(&"attack_heavy"):
+	if ride.can_pounce(bot.target) and bot.input.tap(&"attack_heavy"):
 		bot.pounces += 1
 		bot.note("pounce at %.1f m" % _distance())
 	return true
@@ -132,7 +132,7 @@ func _retreat(curve: float) -> Vector3:
 
 
 func _to_boss() -> Vector3:
-	return FightBot.flat(bot.boss.global_position - bot.player.mount.global_position)
+	return FightBot.flat(bot.target.global_position - bot.player.mount.global_position)
 
 
 func _distance() -> float:

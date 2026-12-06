@@ -29,7 +29,9 @@ func test_approach_encounter_spots_are_placed_in_glades_two_and_five() -> void:
 	if spots.size() != 2:
 		return
 	var waypoints: Array[int] = [2, 5]
-	var map: RID = (_level.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	var map: RID = (
+		(_level.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	)
 	NavigationServer3D.map_force_update(map)
 	for i: int in range(spots.size()):
 		var spot: EncounterSpot = spots[i]
@@ -40,12 +42,20 @@ func test_approach_encounter_spots_are_placed_in_glades_two_and_five() -> void:
 			"spot %d sits in glade %d" % [i, waypoints[i]]
 		)
 		assert_gt(
-			spot.global_position.z, RootfallLayout.GATE_POS.z + 30.0, "spot %d is 30 m before the gate" % i
+			spot.global_position.z,
+			RootfallLayout.GATE_POS.z + 30.0,
+			"spot %d is 30 m before the gate" % i
 		)
 		assert_eq(spot.mobs.size(), 1, "spot %d has one goblin skirmisher" % i)
 		for mob: MobBase in spot.mobs:
-			assert_gt(mob.global_position.z, RootfallLayout.GATE_POS.z + 30.0, "mob never starts past the gate")
-			var closest: Vector3 = NavigationServer3D.map_get_closest_point(map, mob.global_position)
+			assert_gt(
+				mob.global_position.z,
+				RootfallLayout.GATE_POS.z + 30.0,
+				"mob never starts past the gate"
+			)
+			var closest: Vector3 = NavigationServer3D.map_get_closest_point(
+				map, mob.global_position
+			)
 			assert_lt(closest.distance_to(mob.global_position), 0.5, "mob stands on the navmesh")
 
 

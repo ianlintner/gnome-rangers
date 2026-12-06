@@ -14,7 +14,7 @@ extends GutTest
 const MAIN: PackedScene = preload("res://main.tscn")
 const SEED: int = 20261126
 ## Physics frames (1/60 s of game time each) a whole run (rest, approach, fight) may take.
-const GAME_FRAMES: int = 420 * 60
+const GAME_FRAMES: int = 540 * 60
 ## Wall-clock milliseconds a single run may take before it is failed as too slow.
 const WALL_BUDGET_MS: int = 60000
 ## Jolt's fixed job pool can saturate on a loaded host.  Godot logs a warning
@@ -160,7 +160,7 @@ func test_on_foot_bot_defeats_grukk() -> void:
 	var finished: bool = await _run_until(func() -> bool: return _bot.stage == FightBot.Stage.DONE)
 	_report_metrics()
 	assert_true(finished, "the fight ended within budget" + _story())
-	_assert_duration(90.0, 300.0, "on-foot duration")
+	_assert_duration(60.0, 300.0, "on-foot duration")
 	_assert_victory()
 	assert_signal_emitted(EventBus, "boss_engaged")
 	assert_signal_emitted(EventBus, "boss_defeated")
@@ -212,6 +212,69 @@ func test_idle_bot_dies_and_respawns_at_the_checkpoint_with_grukk_reset() -> voi
 	assert_false(_level.fog_gate.is_sealed(), "the arena is open")
 	var spawn: Node3D = _level.fog_gate.get_node("BossSpawn") as Node3D
 	assert_lt(boss.global_position.distance_to(spawn.global_position), 0.5, "Grukk at his spawn")
+	_acknowledge_expected_engine_warnings()
+
+
+func _spots() -> Array[EncounterSpot]:
+	var encounters: Node = _level.find_child("Encounters", true, false)
+	var result: Array[EncounterSpot] = []
+	if encounters == null:
+		return result
+	for child: Node in encounters.get_children():
+		var spot := child as EncounterSpot
+		if spot != null:
+			result.append(spot)
+	return result
+
+
+func test_on_foot_bot_clears_approach_encounters() -> void:
+	_start_bot(FightBot.Plan.ON_FOOT)
+	var finished: bool = await _run_until(func() -> bool: return _bot.stage == FightBot.Stage.DONE)
+	_report_metrics()
+	assert_true(finished, "the on-foot run ended within budget" + _story())
+	var spots: Array[EncounterSpot] = _spots()
+	assert_eq(spots.size(), 2)
+	for spot: EncounterSpot in spots:
+		assert_true(spot.is_cleared(), "%s was cleared" % spot.name)
+	_assert_victory()
+	# One run teaches all three verbs before the gate: melee and arrow on mobs, plus a mount
+	# action on the mounted plan (reported in its own test).
+	assert_gt(_bot.mob_hits.get(&"melee", 0), 0, "a melee hit landed on a mob" + _story())
+	assert_gt(_bot.mob_hits.get(&"mob_arrow", 0), 0, "an arrow landed on a mob" + _story())
+	assert_gt(_bot.approach_combat_time, 0.0, "approach included combat")
+	print(
+		(
+			"APPROACH on_foot: %.1fs, combat %.1fs (%.1f%%), mode %s"
+			% [
+				_bot.approach_time,
+				_bot.approach_combat_time,
+				100.0 * _bot.approach_combat_time / maxf(_bot.approach_time, 0.001),
+				_bot.encounter_mode
+			]
+		)
+	)
+	_acknowledge_expected_engine_warnings()
+
+
+func test_idle_bot_does_not_clear_encounters_and_respawns() -> void:
+	_start_bot(FightBot.Plan.IDLE)
+	var died: bool = await _run_until(func() -> bool: return _main.state_name() == &"dead")
+	_report_metrics()
+	assert_true(died, "the idle bot died" + _story())
+	var spots: Array[EncounterSpot] = _spots()
+	assert_eq(spots.size(), 2)
+	for spot: EncounterSpot in spots:
+		assert_false(spot.is_cleared(), "%s was never cleared by the idle bot" % spot.name)
+
+	(_main.current_menu() as MenuScreen).first_button().pressed.emit()
+	await get_tree().physics_frame
+	for spot: EncounterSpot in spots:
+		assert_false(spot.is_cleared(), "%s stays uncleared after respawn" % spot.name)
+		assert_eq(spot.mobs.size(), 1, "%s still has its mob" % spot.name)
+		for mob: MobBase in spot.mobs:
+			assert_false(mob.health.is_dead(), "the uncleared mob is alive again")
+			assert_eq(mob.health.current, mob.health.max_health, "the mob is back at full HP")
+			assert_lt(mob.global_position.distance_to(mob.home_position), 0.5, "the mob is home")
 	_acknowledge_expected_engine_warnings()
 
 

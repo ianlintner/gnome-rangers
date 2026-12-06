@@ -49,7 +49,7 @@ func step() -> void:
 ## Dodges away from the boss when a telegraphed hit is about to land within reach.
 func dodge_if_threatened() -> bool:
 	var player: Player = bot.player
-	if BotThreat.hit_in(bot.boss) > DODGE_LEAD or not BotThreat.within_reach(bot.boss, player):
+	if BotThreat.hit_in(bot.target) > DODGE_LEAD or not BotThreat.within_reach(bot.target, player):
 		return false
 	if player.stamina.current < player.stats.dodge_stamina_cost or player.stamina.is_winded():
 		return false
@@ -63,16 +63,16 @@ func dodge_if_threatened() -> bool:
 ## A clear evasion heading: sideways-and-back from the boss (straight back from a ring, which
 ## only distance beats), bent towards the arena centre and turned clear of scenery.
 func evade_direction() -> Vector3:
-	var away: Vector3 = FightBot.flat(bot.player.global_position - bot.boss.global_position)
-	var angles: Array[float] = RING_EVADE_ANGLES if BotThreat.ringing(bot.boss) else EVADE_ANGLES
+	var away: Vector3 = FightBot.flat(bot.player.global_position - bot.target.global_position)
+	var angles: Array[float] = RING_EVADE_ANGLES if BotThreat.ringing(bot.target) else EVADE_ANGLES
 	return bot.clear_heading(bot.player, away, angles)
 
 
 ## A slam rings the floor: get clear while it winds up.
 func _clear_ring() -> bool:
-	if BotThreat.hit_in(bot.boss) == INF or not BotThreat.ringing(bot.boss):
+	if BotThreat.hit_in(bot.target) == INF or not BotThreat.ringing(bot.target):
 		return false
-	if not BotThreat.within_reach(bot.boss, bot.player):
+	if not BotThreat.within_reach(bot.target, bot.player):
 		return false
 	_move(evade_direction())
 	return true
@@ -81,7 +81,7 @@ func _clear_ring() -> bool:
 ## Until the first melee hit lands, walk straight at Grukk and swing once in reach (stamina for
 ## a dodge kept back). Dodging and ring-clearing outrank this; afterwards the bow rotation resumes.
 func _open_with_melee() -> bool:
-	if (bot.hits[&"melee"] as int) > 0:
+	if _melee_landed():
 		return false
 	var stamina: StaminaComponent = bot.player.stamina
 	if stamina.current < _swing_cost() + _reserve() or stamina.is_winded():
@@ -115,7 +115,7 @@ func _recover_stamina() -> bool:
 func _melee() -> bool:
 	if _distance() > MELEE_RANGE:
 		return false
-	if not BotThreat.boss_open(bot.boss):
+	if not BotThreat.boss_open(bot.target):
 		_move(evade_direction())
 		return true
 	_move(Vector3.ZERO)
@@ -126,7 +126,7 @@ func _melee() -> bool:
 
 ## Grukk is recovering just out of reach: close in for the punish.
 func _punish() -> bool:
-	if not BotThreat.boss_open(bot.boss) or _distance() > MELEE_RANGE + PUNISH_REACH:
+	if not BotThreat.boss_open(bot.target) or _distance() > MELEE_RANGE + PUNISH_REACH:
 		return false
 	_move(_to_boss())
 	return true
@@ -167,8 +167,13 @@ func _move(direction: Vector3) -> void:
 	bot.input.steer(direction, bot.view())
 
 
+func _melee_landed() -> bool:
+	var key: StringName = &"melee"
+	return (bot.mob_hits.get(key, 0) if bot.target != bot.boss else bot.hits.get(key, 0)) > 0
+
+
 func _to_boss() -> Vector3:
-	return FightBot.flat(bot.boss.global_position - bot.player.global_position)
+	return FightBot.flat(bot.target.global_position - bot.player.global_position)
 
 
 func _distance() -> float:

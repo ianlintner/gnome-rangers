@@ -14,7 +14,7 @@ extends Node
 ## finishes on foot. Neither plan reads `Time`: a fight depends only on the seeds.
 
 enum Plan { IDLE, ON_FOOT, MOUNTED }
-enum Stage { REST, CALL_MOUNT, TRAVEL, FIGHT, STAND, DONE }
+enum Stage { REST, CALL_MOUNT, TRAVEL, FIGHT, ENCOUNTER, STAND, DONE }
 
 ## The bot switches from travelling to fighting inside this flat distance of the boss.
 const ENGAGE_DISTANCE: float = 13.0
@@ -41,6 +41,13 @@ var stage: Stage = Stage.REST
 var level: RootfallHollow = null
 var player: Player = null
 var boss: BossBase = null
+## Actor the bot is currently fighting: Grukk in the arena, a mob on the approach.
+var target: BossBase = null
+var encounter: EncounterSpot = null
+var mob_hits: Dictionary = {}  # per path: melee/arrow counts for the current mob
+var approach_combat_time: float = 0.0
+var approach_time: float = 0.0
+var encounter_mode: String = "none"  # "foot" / "mounted" for the report
 var cat: CatMount = null
 var input := BotInput.new()
 ## Game seconds since the bot started.
@@ -62,6 +69,7 @@ var _path_age: float = INF
 var _sprinting: bool = false
 var _foot := BotFootTactics.new(self)
 var _saddle := BotSaddleTactics.new(self)
+var _encounters: BotEncounterTactics = null
 
 
 func _init(target_level: RootfallHollow, bot_plan: Plan) -> void:
@@ -77,9 +85,11 @@ func _ready() -> void:
 	metrics.start()
 	player = level.player
 	boss = level.boss
+	target = boss
 	cat = level.mount
+	_encounters = BotEncounterTactics.new(self)
 	for hurtbox: Node in boss.find_children("*", "HurtboxComponent", true, false):
-		(hurtbox as HurtboxComponent).damaged.connect(_on_boss_damaged)
+		(hurtbox as HurtboxComponent).damaged.connect(_on_damage.bind(boss))
 	note("start plan=%s" % Plan.keys()[plan])
 	player.hurtbox.damaged.connect(_on_player_damaged)
 
@@ -96,6 +106,10 @@ func note(text: String) -> void:
 func _physics_process(delta: float) -> void:
 	game_time += delta
 	metrics.tick(game_time)
+	if stage == Stage.TRAVEL or stage == Stage.ENCOUNTER:
+		approach_time += delta
+		if stage == Stage.ENCOUNTER:
+			approach_combat_time += delta
 	input.begin_tick()
 	if stage == Stage.DONE or stage == Stage.STAND:
 		return
@@ -111,7 +125,27 @@ func _physics_process(delta: float) -> void:
 				note("mounted")
 				stage = Stage.TRAVEL
 		Stage.TRAVEL:
+			if plan != Plan.IDLE and _encounters.may_engage():
+				return
+			# After a mounted encounter the cat was whistled back: climb on again before the gate.
+			if (
+				plan == Plan.MOUNTED
+				and player.mount == null
+				and cat != null
+				and not cat.health.is_dead()
+				and cat.state_machine.current_state_name != &"Flee"
+			):
+				_remount()
+				# Walk towards the cat while it closes the last metres: Called stops at 1.4 m,
+				# but the mount range is 2.2 m and scenery can hold it just outside that band.
+				input.steer(_path_direction(player.global_position, cat.global_position), view())
+				return
 			_travel()
+		Stage.ENCOUNTER:
+			if player.health.is_dead():
+				_finish("player dead in encounter")
+				return
+			_encounters.step()
 		Stage.FIGHT:
 			if plan == Plan.MOUNTED and player.mount != null:
 				_saddle.step()
@@ -155,8 +189,18 @@ func _remount() -> void:
 
 
 func _travel() -> void:
-	var to_boss: Vector3 = flat(boss.global_position - player.global_position)
-	if level.fog_gate.is_engaged() and to_boss.length() <= ENGAGE_DISTANCE:
+	var goal: Vector3 = boss.global_position
+	if plan != FightBot.Plan.IDLE:
+		for spot: EncounterSpot in _encounters.spots():
+			if not spot.is_cleared() and not spot.is_engaged():
+				goal = spot.global_position
+				break
+	var to_boss: Vector3 = flat(goal - player.global_position)
+	if (
+		level.fog_gate.is_engaged()
+		and to_boss.length() <= ENGAGE_DISTANCE
+		and goal == boss.global_position
+	):
 		input.steer(Vector3.ZERO, player.get_view_basis())
 		input.hold(&"sprint", false)
 		if plan == Plan.IDLE:
@@ -172,7 +216,7 @@ func _travel() -> void:
 	# Arrive with full stamina: no sprinting on the last stretch before the arena.
 	var fresh: bool = to_boss.length() > ARRIVE_DISTANCE
 	_update_sprint(fresh and (not mounted or player.mount.rider_seated))
-	input.steer(_path_direction(body.global_position, boss.global_position), view())
+	input.steer(_path_direction(body.global_position, goal), view())
 
 
 ## Flat heading along the navmesh path from `from` to `goal` (re-planned every second).
@@ -219,14 +263,14 @@ func shoot() -> void:
 func keep_lock() -> void:
 	if locked():
 		return
-	var to_boss: Vector3 = flat(boss.global_position - player.global_position)
-	var error: float = input.look_towards(player.get_view_forward(), to_boss)
+	var to_target: Vector3 = flat(target.global_position - player.global_position)
+	var error: float = input.look_towards(player.get_view_forward(), to_target)
 	if error < 0.5:
 		input.tap(&"lock_on")
 
 
 func locked() -> bool:
-	return player.lock_selector.current_target == boss
+	return player.lock_selector.current_target == target
 
 
 func busy() -> bool:
@@ -251,11 +295,12 @@ func clear_shot() -> bool:
 	var head: Vector3 = head_position()
 	var muzzle: Vector3 = player.global_position + Vector3.UP * player.bow.data.muzzle_height
 	return (
-		_reaches_boss(view_camera.project_ray_origin(reticle), head) and _reaches_boss(muzzle, head)
+		_reaches_target(view_camera.project_ray_origin(reticle), head)
+		and _reaches_target(muzzle, head)
 	)
 
 
-func _reaches_boss(from: Vector3, to: Vector3) -> bool:
+func _reaches_target(from: Vector3, to: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(
 		from, to + (to - from).normalized(), Arrow.HIT_MASK
 	)
@@ -263,7 +308,7 @@ func _reaches_boss(from: Vector3, to: Vector3) -> bool:
 	query.exclude = [player.hurtbox.get_rid()]
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(query)
 	var hurtbox := hit.get("collider") as HurtboxComponent
-	return hurtbox != null and hurtbox.actor == boss
+	return hurtbox != null and hurtbox.actor == target
 
 
 ## A heading for `body` near `wanted`: bent back towards the arena centre near the wall, then
@@ -286,14 +331,18 @@ func clear_heading(body: PhysicsBody3D, wanted: Vector3, angles: Array[float]) -
 
 ## Which way to circle the boss: the side that leads towards the arena centre.
 func orbit_sign() -> float:
-	var to_boss: Vector3 = flat(boss.global_position - player.global_position)
+	var to_target: Vector3 = flat(target.global_position - player.global_position)
 	var to_centre: Vector3 = flat(level.arena_center() - player.global_position)
-	return 1.0 if side(to_boss).dot(to_centre) >= 0.0 else -1.0
+	return 1.0 if side(to_target).dot(to_centre) >= 0.0 else -1.0
 
 
 func head_position() -> Vector3:
-	var head := boss.get_node_or_null(^"HurtboxBody/CollisionShape3D") as Node3D
-	return head.global_position if head != null else boss.lock_target.global_position
+	var head := target.get_node_or_null(^"HurtboxBody/CollisionShape3D") as Node3D
+	return head.global_position if head != null else target.lock_target.global_position
+
+
+func foot_step() -> void:
+	_foot.step()
 
 
 func view() -> Basis:
@@ -311,11 +360,24 @@ func _on_player_damaged(info: DamageInfo) -> void:
 	)
 
 
-func _on_boss_damaged(info: DamageInfo) -> void:
+func watch_target(actor: BossBase) -> void:
+	var boxes: Array[Node] = actor.find_children("*", "HurtboxComponent", true, false)
+	for hurtbox: Node in boxes:
+		var box := hurtbox as HurtboxComponent
+		if not box.damaged.is_connected(_on_damage):
+			box.damaged.connect(_on_damage.bind(actor))
+
+
+func _on_damage(info: DamageInfo, actor: BossBase) -> void:
 	var kind: StringName = info.damage_type
 	if kind == &"arrow" and player.mount != null:
 		kind = &"mounted_arrow"
-	hits[kind] = (hits.get(kind, 0) as int) + 1
+	if actor == boss:
+		hits[kind] = (hits.get(kind, 0) as int) + 1
+	else:
+		if kind == &"arrow":
+			kind = &"mob_arrow"
+		mob_hits[kind] = (mob_hits.get(kind, 0) as int) + 1
 
 
 static func flat(vector: Vector3) -> Vector3:
