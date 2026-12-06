@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="AttackData" format=3]
+
+[ext_resource type="Script" path="res://core/data/attack_data.gd" id="1_attack"]
+
+[resource]
+resource_name = "Goblin Light 2"
+script = ExtResource("1_attack")
+damage = 11.0
+poise_damage = 9.0
+windup = 0.18
+active = 0.1
+recovery = 0.34
+hit_size = Vector3(1.1, 1.2, 1.1)
+hit_offset = Vector3(0, 0.8, -1.0)
+animation_name = &"attack_light_2"

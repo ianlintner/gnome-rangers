@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/enemies/goblin_skirmisher/attacks/light_2.tres" id="2_attack"]
+
+[resource]
+resource_name = "goblin light 2"
+script = ExtResource("1_move")
+id = &"goblin_light_2"
+min_range = 0.0
+max_range = 2.6
+weight = 3
+cooldown = 1.0
+attack = ExtResource("2_attack")
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"
+windup_animation = &"attack_light_2"

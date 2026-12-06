@@ -37,7 +37,7 @@ func physics_update(delta: float) -> void:
 		return
 	boss.face_target(delta)
 	var distance: float = boss.distance_to_target()
-	if not boss.brain.available_moves(distance).is_empty():
+	if boss.may_start_attack() and not boss.brain.available_moves(distance).is_empty():
 		if boss.choose_move() != null:
 			state_machine.transition_to(&"Attack")
 			return
