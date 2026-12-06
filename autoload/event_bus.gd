@@ -88,6 +88,9 @@ signal boss_roar(boss: Node)
 ## Emitted when the boss dies and the arena should open again.
 signal boss_defeated(boss: Node)
 
+## Emitted when an encounter spot's last mob dies; the spot stays cleared until run_reset.
+signal encounter_cleared(spot: Node)
+
 ## Emitted when the player rests at a Mushroom Ring checkpoint.
 signal checkpoint_rested(checkpoint: Node)
 
