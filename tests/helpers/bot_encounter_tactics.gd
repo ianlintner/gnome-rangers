@@ -71,18 +71,7 @@ func may_engage() -> bool:
 ## One tick of the encounter stage: fight the mob until the spot clears, then travel on.
 func step() -> void:
 	var spot: EncounterSpot = bot.encounter
-	if spot == null:
-		_done("spot lost")
-		return
-	if spot.is_cleared() or not is_instance_valid(bot.target) or bot.target.health.is_dead():
-		if not spot.is_cleared():
-			var next: MobBase = _nearest_live(spot)
-			if next != null:
-				bot.target = next
-				bot.watch_target(next)
-				bot.note("encounter target switch: %s" % next.name)
-				return
-		_done("cleared" if spot.is_cleared() else "mob dead")
+	if not _resolve_target(spot):
 		return
 	if bot.player.mount != null and bot.player.mount.rider_seated:
 		bot.input.hold(&"aim", false)
@@ -92,6 +81,8 @@ func step() -> void:
 		return
 	bot.keep_lock()
 	var flat_delta: Vector3 = FightBot.flat(bot.target.global_position - bot.player.global_position)
+	if _dodge_threat(spot):
+		return
 	var distance: float = flat_delta.length()
 	var live_count: int = 0
 	for mob: MobBase in spot.mobs:
@@ -124,6 +115,55 @@ func step() -> void:
 	bot.input.steer(Vector3.ZERO, bot.view())
 	if not bot.busy():
 		bot.input.tap(&"attack_light")
+
+
+## Resolve the current encounter target, switching to the next live mob when one dies.
+func _resolve_target(spot: EncounterSpot) -> bool:
+	if spot == null:
+		_done("spot lost")
+		return false
+	if not spot.is_cleared() and is_instance_valid(bot.target) and not bot.target.health.is_dead():
+		return true
+	if spot.is_cleared():
+		_done("cleared")
+		return false
+	var next: MobBase = _nearest_live(spot)
+	if next == null:
+		_done("mob dead")
+		return false
+	bot.target = next
+	bot.watch_target(next)
+	bot.note("encounter target switch: %s" % next.name)
+	return true
+
+
+## Pair enemies trade blows while one waits on the attacker token. Dodge the mob that is
+## actually about to land a hit, not whichever one has a telegraph: dodging the waiting mob's
+## windup just walks the bot into the active attacker's blow.
+func _dodge_threat(spot: EncounterSpot) -> bool:
+	var threat: MobBase = null
+	for mob: MobBase in spot.mobs:
+		if not is_instance_valid(mob) or mob.health.is_dead():
+			continue
+		if (
+			BotThreat.hit_in(mob) <= BotFootTactics.DODGE_LEAD
+			and BotThreat.within_reach(mob, bot.player)
+		):
+			threat = mob
+			break
+	if threat == null:
+		return false
+	var stamina: StaminaComponent = bot.player.stamina
+	if stamina.current < bot.player.stats.dodge_stamina_cost or stamina.is_winded():
+		return false
+	var foot: BotFootTactics = BotFootTactics.new(bot)
+	bot.input.hold(&"aim", false)
+	bot.input.hold(&"sprint", false)
+	bot.input.steer(foot.evade_direction(), bot.view())
+	if bot.input.tap(&"dodge"):
+		bot.dodges += 1
+		bot.note("dodged %s telegraph" % threat.name)
+	return true
 
 
 func _done(reason: String) -> void:
