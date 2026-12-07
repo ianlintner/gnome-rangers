@@ -12,6 +12,10 @@ var _direction: Vector3 = Vector3.ZERO
 var _speed: float = 0.0
 var _move_time: float = 0.0
 var _elapsed: float = 0.0
+## Hitboxes poll overlapping hurtboxes before the state machine advances on the same
+## physics frame. Protect the entry frame so a telegraph landing on the press cannot
+## sneak through the iframe_start ramp.
+var _entry_frame: bool = false
 
 
 func enter(_previous_state_name: StringName = &"") -> void:
@@ -27,6 +31,7 @@ func enter(_previous_state_name: StringName = &"") -> void:
 		_move_time = stats.backstep_duration
 		_speed = stats.backstep_distance / maxf(_move_time, 0.01)
 	_elapsed = 0.0
+	_entry_frame = true
 	_update_iframes()
 
 
@@ -35,6 +40,7 @@ func exit() -> void:
 
 
 func physics_update(delta: float) -> void:
+	_entry_frame = false
 	_elapsed += delta
 	_update_iframes()
 	if _elapsed < _move_time:
@@ -49,5 +55,5 @@ func physics_update(delta: float) -> void:
 func _update_iframes() -> void:
 	var start: float = player.stats.iframe_start
 	player.hurtbox.invulnerable = (
-		_elapsed >= start and _elapsed < start + player.stats.iframe_duration
+		_entry_frame or (_elapsed >= start and _elapsed < start + player.stats.iframe_duration)
 	)
