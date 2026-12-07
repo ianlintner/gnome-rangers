@@ -244,15 +244,21 @@ func test_on_foot_bot_clears_approach_encounters() -> void:
 	# The pair fight must respect telegraphs, not trade blows: the fight journal records a
 	# dodge tap between engaging Spot 5 and clearing it.
 	var pair_dodges: bool = false
+	var pair_kited: bool = false
 	var in_pair: bool = false
 	for line: String in _bot.journal:
 		if line.contains("encounter EncounterSpot5 engaged"):
 			in_pair = true
+		elif in_pair and line.contains("encounter bow phase"):
+			pair_kited = true
 		elif in_pair and line.contains("dodged"):
 			pair_dodges = true
 		elif in_pair and line.contains("encounter done"):
 			break
 	assert_true(pair_dodges, "pair mob telegraphs were dodged before the boss" + _story())
+	assert_false(
+		pair_kited, "pair fight never enters the bow/kite phase, even after one mob dies" + _story()
+	)
 	assert_gt(_bot.approach_combat_time, 0.0, "approach included combat")
 	print(
 		(

@@ -11,6 +11,11 @@ const MIN_COMBAT_SECONDS: float = 11.5
 
 var bot: FightBot = null
 var _engage_mark: float = 0.0
+## The bow/kite phase belongs to the single-mob spot. A pair must never enter it, even after
+## one of the two dies and only one live mob remains; kiting then drains the pool on the way
+## to the boss and the surviving skirmisher kills a winded player.
+var _pair: bool = false
+var _bow_noted: bool = false
 
 
 func _init(owner: FightBot) -> void:
@@ -42,6 +47,7 @@ func may_engage() -> bool:
 			continue
 		bot.encounter = spot
 		bot.target = mob
+		_pair = _live_count(spot) > 1
 		# Accumulate across spots: the approach test asserts one run taught melee and
 		# arrow-on-mob, and the pair spot deliberately skips the bow phase.
 		if bot.mob_hits.is_empty():
@@ -84,17 +90,17 @@ func step() -> void:
 	if _dodge_threat(spot):
 		return
 	var distance: float = flat_delta.length()
-	var live_count: int = 0
-	for mob: MobBase in spot.mobs:
-		if is_instance_valid(mob) and not mob.health.is_dead():
-			live_count += 1
+	var live_count: int = _live_count(spot)
 	# Bow phase: prove an arrow, then hold the mob at range while the approach combat budget
-	# accrues. A pair punishes that kiting window, so skip it entirely and close in early;
-	# the attacker token still keeps only one of the two active at a time.
-	if live_count == 1:
+	# accrues. A pair punishes that kiting window, so skip it entirely for the whole fight —
+	# including after one of the two dies, when a live_count check would wrongly re-enter it.
+	if not _pair and live_count == 1:
 		var bow_budget: float = MIN_COMBAT_SECONDS
 		var bow_done: bool = (bot.mob_hits.get(&"mob_arrow", 0) as int) > 0
 		if not bow_done or bot.approach_combat_time - _engage_mark < bow_budget:
+			if not _bow_noted:
+				bot.note("encounter bow phase")
+				_bow_noted = true
 			var away: Vector3 = -flat_delta.normalized()
 			if distance < 8.0:
 				bot.input.steer(bot.clear_heading(bot.player, away, [0.0, 45.0, -45.0]), bot.view())
@@ -108,6 +114,12 @@ func step() -> void:
 			return
 	# Melee phase: close and swing until the spot clears.
 	bot.input.hold(&"aim", false)
+	# A winded bot cannot dodge the next telegraph and cannot trade blows: stepping out of
+	# attack reach breaks the mob's hit chain and lets stamina refill before re-engaging.
+	if bot.player.stamina.current < bot.player.stats.dodge_stamina_cost:
+		bot.input.steer(-flat_delta.normalized(), bot.view())
+		bot.input.hold(&"sprint", false)
+		return
 	if distance > 1.8:
 		bot.input.steer(flat_delta.normalized(), bot.view())
 		bot.input.hold(&"sprint", false)
@@ -174,10 +186,19 @@ func _done(reason: String) -> void:
 	bot.input.hold(&"sprint", false)
 	bot.target = bot.boss
 	bot.encounter = null
+	_bow_noted = false
 	bot.stage = FightBot.Stage.TRAVEL
 	# On the mounted plan the cat was left behind to fight on foot; whistle it back.
 	if bot.encounter_mode == "mounted" and bot.cat != null and not bot.cat.health.is_dead():
 		bot.input.tap(&"call_mount")
+
+
+func _live_count(spot: EncounterSpot) -> int:
+	var count: int = 0
+	for mob: MobBase in spot.mobs:
+		if is_instance_valid(mob) and not mob.health.is_dead():
+			count += 1
+	return count
 
 
 func _nearest_live(spot: EncounterSpot) -> MobBase:
