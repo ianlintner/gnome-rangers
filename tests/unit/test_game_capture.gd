@@ -17,6 +17,8 @@ const REQUIRED: Array[StringName] = [
 	&"arena_wide",
 	&"cat_mounted_20m",
 	&"slam_telegraph",
+	&"approach_encounter_1",
+	&"approach_encounter_2",
 ]
 
 
