@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/enemies/goblin_spear/attacks/poke.tres" id="2_attack"]
+
+[resource]
+resource_name = "goblin spear short poke"
+script = ExtResource("1_move")
+id = &"goblin_spear_poke"
+min_range = 0.0
+max_range = 2.2
+weight = 3
+cooldown = 1.2
+attack = ExtResource("2_attack")
+windup_vfx_path = "res://fx/telegraph/telegraph.tscn"
+windup_animation = &"attack_poke"

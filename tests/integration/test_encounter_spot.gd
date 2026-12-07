@@ -7,6 +7,7 @@ const SPOT_SCENE: PackedScene = preload("res://levels/encounters/encounter_spot.
 const SKIRMISHER_SCENE: PackedScene = preload(
 	"res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn"
 )
+const SPEAR_SCENE: PackedScene = preload("res://actors/enemies/goblin_spear/goblin_spear.tscn")
 
 var _arena: Node3D = null
 var _spot: EncounterSpot = null
@@ -30,12 +31,14 @@ func after_each() -> void:
 	GameState.clear()
 
 
-func _make_spot(mob_count: int, position: Vector3 = Vector3.ZERO) -> EncounterSpot:
+func _make_spot(
+	mob_count: int, position: Vector3 = Vector3.ZERO, pair: bool = false
+) -> EncounterSpot:
 	var spot := SPOT_SCENE.instantiate() as EncounterSpot
 	var scenes: Array[PackedScene] = []
 	var offsets: Array[Vector3] = []
 	for i: int in range(mob_count):
-		scenes.append(SKIRMISHER_SCENE)
+		scenes.append(SPEAR_SCENE if pair and i == 1 else SKIRMISHER_SCENE)
 		offsets.append(Vector3(float(i) * 2.0 - 1.0, 0.0, 0.0))
 	spot.mob_scenes = scenes
 	spot.spawn_offsets = offsets
@@ -148,6 +151,32 @@ func test_one_attacker_token_never_allows_two_simultaneous_attacks() -> void:
 			index += 1
 		assert_lte(attackers, 1, "two mobs attacked at once")
 	assert_true(saw_attack[0] or saw_attack[1], "no mob ever attacked during the window")
+
+
+func test_one_attacker_token_holds_with_a_skirmisher_spear_pair() -> void:
+	_spot = _make_spot(2, Vector3.ZERO, true)
+	await wait_physics_frames(3)
+	assert_eq(_spot.mobs.size(), 2)
+	assert_true(_spot.mobs[0].stats.max_health > _spot.mobs[1].stats.max_health)
+	# Stand closer to the spear so it claims the one-attacker token first; the assertion
+	# below then proves the new mob actually attacks, not just the skirmisher.
+	_make_player(Vector3(1.0, 0.0, -1.0))
+	var saw_attack: Array[bool] = [false, false]
+	for _i: int in range(60 * 12):
+		await wait_physics_frames(1)
+		# The gate is sticky: the skirmisher keeps the token until it leaves Attack.
+		# Kill it mid-window so the spear must take over, then verify it attacks.
+		if _i == 60 * 5 and not _spot.mobs[0].health.is_dead():
+			_kill(_spot.mobs[0])
+		var attackers: int = 0
+		var index: int = 0
+		for mob: MobBase in _spot.mobs:
+			if mob.state_machine.current_state_name == &"Attack":
+				attackers += 1
+				saw_attack[index] = true
+			index += 1
+		assert_lte(attackers, 1, "pair let two mobs attack at once")
+	assert_true(saw_attack[1], "pair spear never attacked during the window")
 
 
 func test_cleared_latch_when_all_mobs_die() -> void:

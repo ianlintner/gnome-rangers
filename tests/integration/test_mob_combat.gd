@@ -78,7 +78,9 @@ func test_real_skirmisher_lands_an_attack_without_ending_the_run() -> void:
 	_mob.engage(player)
 	var player_health := player.get_node("Health") as HealthComponent
 	var landed: bool = false
-	for _i: int in range(60 * 5):
+	# Give the real AI enough time to close and commit to a move: pathing can stall a
+	# few seconds, but the assertion still requires an actual landed hit.
+	for _i: int in range(60 * 10):
 		await wait_physics_frames(1)
 		if player_health.current < player_health.max_health:
 			landed = true

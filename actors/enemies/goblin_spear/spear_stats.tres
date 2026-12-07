@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="CombatStats" format=3]
+
+[ext_resource type="Script" path="res://core/data/combat_stats.gd" id="1_stats"]
+
+[resource]
+resource_name = "Goblin Spear Combat Stats"
+script = ExtResource("1_stats")
+max_health = 55.0
+poise_max = 15.0
+poise_regen_delay = 2.8
+poise_regen_rate = 8.0
+stagger_duration = 1.1
+riposte_duration = 1.5
+riposte_damage_multiplier = 1.4

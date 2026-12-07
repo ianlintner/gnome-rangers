@@ -241,6 +241,24 @@ func test_on_foot_bot_clears_approach_encounters() -> void:
 	# action on the mounted plan (reported in its own test).
 	assert_gt(_bot.mob_hits.get(&"melee", 0), 0, "a melee hit landed on a mob" + _story())
 	assert_gt(_bot.mob_hits.get(&"mob_arrow", 0), 0, "an arrow landed on a mob" + _story())
+	# The pair fight must respect telegraphs, not trade blows: the fight journal records a
+	# dodge tap between engaging Spot 5 and clearing it.
+	var pair_dodges: bool = false
+	var pair_kited: bool = false
+	var in_pair: bool = false
+	for line: String in _bot.journal:
+		if line.contains("encounter EncounterSpot5 engaged"):
+			in_pair = true
+		elif in_pair and line.contains("encounter bow phase"):
+			pair_kited = true
+		elif in_pair and line.contains("dodged"):
+			pair_dodges = true
+		elif in_pair and line.contains("encounter done"):
+			break
+	assert_true(pair_dodges, "pair mob telegraphs were dodged before the boss" + _story())
+	assert_false(
+		pair_kited, "pair fight never enters the bow/kite phase, even after one mob dies" + _story()
+	)
 	assert_gt(_bot.approach_combat_time, 0.0, "approach included combat")
 	print(
 		(
@@ -270,7 +288,7 @@ func test_idle_bot_does_not_clear_encounters_and_respawns() -> void:
 	await get_tree().physics_frame
 	for spot: EncounterSpot in spots:
 		assert_false(spot.is_cleared(), "%s stays uncleared after respawn" % spot.name)
-		assert_eq(spot.mobs.size(), 1, "%s still has its mob" % spot.name)
+		assert_gte(spot.mobs.size(), 1, "%s still has its mobs" % spot.name)
 		for mob: MobBase in spot.mobs:
 			assert_false(mob.health.is_dead(), "the uncleared mob is alive again")
 			assert_eq(mob.health.current, mob.health.max_health, "the mob is back at full HP")

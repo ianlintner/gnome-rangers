@@ -46,7 +46,17 @@ func test_approach_encounter_spots_are_placed_in_glades_two_and_five() -> void:
 			RootfallLayout.GATE_POS.z + 30.0,
 			"spot %d is 30 m before the gate" % i
 		)
-		assert_eq(spot.mobs.size(), 1, "spot %d has one goblin skirmisher" % i)
+		assert_eq(
+			spot.mobs.size(), 2 if i == 1 else 1, "spot %d has %d mobs" % [i, 2 if i == 1 else 1]
+		)
+		if i == 1:
+			assert_true(spot.mobs[0] is MobBase)
+			assert_true(spot.mobs[1] is MobBase)
+			assert_ne(
+				spot.mobs[0].stats,
+				spot.mobs[1].stats,
+				"spot 2 escalates to a skirmisher + spear pair"
+			)
 		for mob: MobBase in spot.mobs:
 			assert_gt(
 				mob.global_position.z,

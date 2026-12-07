@@ -28,6 +28,7 @@
 [ext_resource type="Script" path="res://levels/rootfall_hollow/fog_gate.gd" id="26_wrv5l"]
 [ext_resource type="PackedScene" path="res://actors/bosses/orc_brute/grukk.tscn" id="27_nfaa5"]
 [ext_resource type="AudioStream" path="res://assets/audio/forest_ambient_loop.wav" id="28_elekc"]
+[ext_resource type="PackedScene" path="res://actors/enemies/goblin_spear/goblin_spear.tscn" id="29_spear"]
 [ext_resource type="NavigationMesh" path="res://levels/rootfall_hollow/navmesh.res" id="29_d3ssi"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_mat"]
@@ -2265,7 +2266,8 @@ mob_scenes = Array[PackedScene]([ExtResource("24_7w4fu")])
 [node name="EncounterSpot5" type="Node3D" parent="Encounters" unique_id=478375048 instance=ExtResource("22_0dnjl")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -158)
 script = ExtResource("23_5mcqn")
-mob_scenes = Array[PackedScene]([ExtResource("24_7w4fu")])
+mob_scenes = Array[PackedScene]([ExtResource("24_7w4fu"), ExtResource("29_spear")])
+spawn_offsets = Array[Vector3]([Vector3(-1.5, 0, 0), Vector3(1.5, 0, -0.5)])
 
 [node name="FogGate" type="Area3D" parent="." unique_id=1465425791 instance=ExtResource("25_8qnf5")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -283)
