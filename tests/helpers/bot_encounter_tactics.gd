@@ -142,13 +142,15 @@ func _resolve_target(spot: EncounterSpot) -> bool:
 ## windup just walks the bot into the active attacker's blow.
 func _dodge_threat(spot: EncounterSpot) -> bool:
 	var threat: MobBase = null
+	# i-frames open `iframe_start` seconds after the dodge press, while the hitbox poll
+	# runs before the state machine on the same frame. A tap with only 2 frames of lead
+	# would land the hit inside the vulnerable startup. Require enough lead for the
+	# iframe ramp plus one physics frame of ordering slack.
+	var lead: float = maxf(BotFootTactics.DODGE_LEAD, bot.player.stats.iframe_start + 2.0 / 60.0)
 	for mob: MobBase in spot.mobs:
 		if not is_instance_valid(mob) or mob.health.is_dead():
 			continue
-		if (
-			BotThreat.hit_in(mob) <= BotFootTactics.DODGE_LEAD
-			and BotThreat.within_reach(mob, bot.player)
-		):
+		if BotThreat.hit_in(mob) <= lead and BotThreat.within_reach(mob, bot.player):
 			threat = mob
 			break
 	if threat == null:
