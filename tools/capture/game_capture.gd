@@ -35,12 +35,16 @@ const SHOTS: Dictionary = {
 	&"arena_wide": &"_shot_arena_wide",
 	&"cat_mounted_20m": &"_shot_cat_mounted_20m",
 	&"slam_telegraph": &"_shot_slam_telegraph",
+	# GR-ENCOUNTERS visual evidence; framing lives in EncounterShots.
+	&"approach_encounter_1": &"_shot_approach_encounter_1",
+	&"approach_encounter_2": &"_shot_approach_encounter_2",
 }
 
 var _out_dir: String = DEFAULT_OUT
 var _tier: int = Settings.TIER_HIGH
 var _requested: Array[StringName] = []
 var _polish: PolishShots = null
+var _encounters: EncounterShots = null
 var _shot_name: StringName = &""
 var _viewport: SubViewport = null
 var _game: GameFlow = null
@@ -71,6 +75,7 @@ func _ready() -> void:
 		_out_dir = OS.get_environment("HOME") + _out_dir.substr(1)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	_polish = PolishShots.new(self)
+	_encounters = EncounterShots.new(self)
 	_run()
 
 
@@ -367,3 +372,14 @@ func _shot_cat_mounted_20m() -> void:
 
 func _shot_slam_telegraph() -> void:
 	await _polish.slam_telegraph()
+
+
+# --- Encounter shots (framing lives in EncounterShots) ---------------------------------------
+
+
+func _shot_approach_encounter_1() -> void:
+	await _encounters.approach_encounter_1()
+
+
+func _shot_approach_encounter_2() -> void:
+	await _encounters.approach_encounter_2()
