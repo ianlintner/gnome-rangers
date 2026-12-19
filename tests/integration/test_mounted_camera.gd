@@ -76,7 +76,9 @@ func test_knock_off_restores_the_on_foot_framing() -> void:
 	var tuning: CameraTuning = _camera.tuning
 	assert_null(_player.mount)
 	assert_false(_camera.is_mounted())
-	assert_between(_camera.pitch, deg_to_rad(tuning.pitch_min_degrees), deg_to_rad(tuning.pitch_max_degrees))
+	var pitch_lo := deg_to_rad(tuning.pitch_min_degrees)
+	var pitch_hi := deg_to_rad(tuning.pitch_max_degrees)
+	assert_between(_camera.pitch, pitch_lo, pitch_hi)
 	assert_almost_eq(_camera._arm.spring_length, tuning.arm_length, 0.05)
 	assert_almost_eq(_camera.camera.h_offset, 0.0, 0.02)
 
