@@ -133,6 +133,26 @@ func test_dismissal_does_not_also_rest_or_dodge() -> void:
 		Input.action_release(also)
 
 
+func test_dismissal_leaves_builtin_ui_actions_alone() -> void:
+	# Space is both `dodge` and the built-in ui_accept; only the gameplay action
+	# may be released, so menu confirm/focus actions keep their state.
+	var card: Control = CARD.instantiate() as Control
+	add_child_autofree(card)
+	var event := InputEventKey.new()
+	event.keycode = KEY_SPACE
+	event.physical_keycode = KEY_SPACE
+	event.pressed = true
+	assert_true(event.is_action(&"dodge"), "precondition: Space matches dodge")
+	assert_true(event.is_action(&"ui_accept"), "precondition: Space matches ui_accept")
+	Input.action_press(&"dodge")
+	Input.action_press(&"ui_accept")
+	card._unhandled_input(event)
+	assert_true(card.is_queued_for_deletion(), "Space dismisses")
+	assert_false(Input.is_action_pressed(&"dodge"), "dodge released")
+	assert_true(Input.is_action_pressed(&"ui_accept"), "ui_accept untouched")
+	Input.action_release(&"ui_accept")
+
+
 func test_every_confirm_action_still_dismisses() -> void:
 	for action: StringName in ControlsCard.CONFIRM_ACTIONS:
 		var card: Control = CARD.instantiate() as Control

@@ -14,6 +14,8 @@ const FOG := "The fog gate seals the arena"
 const LOCK := "Lock on"
 
 const PROMPT_SIZE: int = 18
+## How often a visible prompt re-reads its bindings from InputMap.
+const REBIND_POLL_SECONDS: float = 0.25
 ## Near-opaque so the text keeps its contrast over any scene behind the panel.
 const BACKING_ALPHA: float = 0.94
 
@@ -22,6 +24,7 @@ const BACKING_ALPHA: float = 0.94
 
 var _label: Label
 var _fog_left: float = 0.0
+var _rebind_left: float = 0.0
 var _mount_available: bool = false
 var _mount_in_range: bool = false
 var _mounted: bool = false
@@ -76,8 +79,12 @@ func _process(delta: float) -> void:
 		_fog_left = maxf(_fog_left - delta, 0.0)
 		_refresh()
 	elif visible:
-		# Bindings can change while a prompt is up; keep its hint current.
-		_render()
+		# Bindings can change while a prompt is up; re-read them a few times a second
+		# rather than every frame (the lookup walks InputMap and builds strings).
+		_rebind_left -= delta
+		if _rebind_left <= 0.0:
+			_rebind_left = REBIND_POLL_SECONDS
+			_render()
 
 
 static func backing_color() -> Color:

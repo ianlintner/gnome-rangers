@@ -275,12 +275,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 
 
-## Marks `event` handled and releases every action it presses, so polled
-## `Input.is_action_just_pressed` checks in gameplay do not see the dismissing press.
+## Marks `event` handled and releases the gameplay actions it presses, so polled
+## `Input.is_action_just_pressed` checks do not see the dismissing press. Built-in
+## `ui_*` actions are left alone: they drive menu focus and gameplay never polls them.
 func _swallow(event: InputEvent) -> void:
 	var viewport: Viewport = get_viewport()
 	if viewport != null:
 		viewport.set_input_as_handled()
 	for action: StringName in InputMap.get_actions():
+		if String(action).begins_with("ui_"):
+			continue
 		if event.is_action(action):
 			Input.action_release(action)
