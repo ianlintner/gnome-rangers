@@ -19,8 +19,10 @@ Grukk the Ironjaw (an orc brute about four times your height). Death respawns yo
 checkpoint with Grukk reset; defeating him shows the victory screen. Pause and settings menus
 and a HUD (health, stamina, boss bar, lock-on marker) are in.
 
-Honest limits: one level and one boss; audio is a single synthesised ambient loop (no combat
-SFX or music); animation clips for some moves are substitutions (see `assets/manifest.yaml`);
+Honest limits: one level and one boss; audio is all synthesised in-repo: 13 one-shot SFX
+(11 combat/cat/UI cues plus a mount settle and a checkpoint-rest chime), a forest ambient loop
+and a boss music loop, with Master/Music/SFX volume sliders in the settings menu (mute at zero);
+it has not had human listening review; animation clips for some moves are substitutions (see `assets/manifest.yaml`);
 there is no save system beyond the in-run checkpoint; balance has been tuned by a scripted bot
 (see Testing), not by human playtesting. Perf logs live in `docs/perf/`.
 
