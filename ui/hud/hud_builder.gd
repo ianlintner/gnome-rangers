@@ -6,6 +6,10 @@ extends RefCounted
 const BORDER: int = 2
 const BAR_WIDTH: float = 240.0
 const BAR_HEIGHT: float = 10.0
+const LABEL_SIZE: int = 16
+const LABEL_WIDTH: float = 84.0
+## Opacity of backings that carry text, so contrast holds over any scene.
+const TEXT_BACKING_ALPHA: float = 0.94
 
 
 static func backing_style() -> StyleBoxFlat:
@@ -14,6 +18,34 @@ static func backing_style() -> StyleBoxFlat:
 	style.border_color = Palette.LEATHER
 	set_border_all(style, BORDER)
 	return style
+
+
+## Backing for panels that hold text: the palette backing, nearly opaque.
+static func text_backing_style() -> StyleBoxFlat:
+	var style := backing_style()
+	style.bg_color.a = TEXT_BACKING_ALPHA
+	style.content_margin_left = 8.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	return style
+
+
+## A row holding a fixed-width caption (named "Label") ahead of a bar.
+static func bar_row(parent: Node, row_name: String, caption: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = row_name
+	row.add_theme_constant_override(&"separation", 8)
+	parent.add_child(row)
+	var label := Label.new()
+	label.name = "Label"
+	label.text = caption
+	label.custom_minimum_size = Vector2(LABEL_WIDTH, 0.0)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override(&"font_size", LABEL_SIZE)
+	label.add_theme_color_override(&"font_color", Palette.RIM_LIGHT)
+	row.add_child(label)
+	return row
 
 
 static func empty_style() -> StyleBoxFlat:
@@ -44,6 +76,7 @@ static func bar(
 	track.name = name + "Track"
 	track.custom_minimum_size = Vector2(width, height + 2 * BORDER)
 	track.add_theme_stylebox_override(&"panel", backing_style())
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parent.add_child(track)
 	var bar_node := ProgressBar.new()
 	bar_node.name = name

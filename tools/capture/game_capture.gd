@@ -24,9 +24,13 @@ const SETTINGS_PATH: String = "user://capture_settings.cfg"
 const SHOTS: Dictionary = {
 	&"title_backdrop": &"_shot_title_backdrop",
 	&"first_run_controls": &"_shot_first_run_controls",
+	# GR-READ HUD readability shots.
+	&"pause_controls": &"_shot_readability",
+	&"rest_prompt": &"_shot_readability",
+	&"whistle_prompt": &"_shot_readability",
 	&"on_foot_explore": &"_shot_on_foot_explore",
 	&"mounted_gallop_gnome": &"_shot_mounted_gallop_gnome",
-	&"fog_gate_prompt": &"_shot_fog_gate_prompt",
+	&"fog_gate_prompt": &"_shot_readability",
 	&"boss_phase2_hit_sparks": &"_shot_boss_phase2_hit_sparks",
 	&"death_world_behind": &"_shot_death_world_behind",
 	&"victory": &"_shot_victory",
@@ -49,10 +53,13 @@ const SHOTS: Dictionary = {
 
 var _out_dir: String = DEFAULT_OUT
 var _tier: int = Settings.TIER_HIGH
+## Viewport size in pixels; `--size WxH` overrides the 1280x720 default.
+var _size: Vector2i = SIZE
 var _requested: Array[StringName] = []
 var _polish: PolishShots = null
 var _encounters: EncounterShots = null
 var _mount_shots: MountShots = null
+var _readability: ReadabilityShots = null
 var _shot_name: StringName = &""
 var _viewport: SubViewport = null
 var _game: GameFlow = null
@@ -71,6 +78,11 @@ func _ready() -> void:
 			i += 1
 			for shot_name: String in args[i].split(",", false):
 				_requested.append(StringName(shot_name))
+		elif args[i] == "--size" and i + 1 < args.size():
+			i += 1
+			var parts: PackedStringArray = args[i].split("x")
+			if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+				_size = Vector2i(int(parts[0]), int(parts[1]))
 		elif args[i] == "--tier" and i + 1 < args.size():
 			i += 1
 			_tier = Settings.TIER_DEV if args[i] == "dev" else Settings.TIER_HIGH
@@ -85,6 +97,7 @@ func _ready() -> void:
 	_polish = PolishShots.new(self)
 	_encounters = EncounterShots.new(self)
 	_mount_shots = MountShots.new(self)
+	_readability = ReadabilityShots.new(self)
 	_run()
 
 
@@ -131,7 +144,7 @@ func _boot() -> void:
 	settings.quality_tier = _tier
 	settings.save()
 	_viewport = SubViewport.new()
-	_viewport.size = SIZE
+	_viewport.size = _size
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_game = MAIN.instantiate() as GameFlow
@@ -218,6 +231,10 @@ func _shot_first_run_controls() -> void:
 	await _start_game()
 
 
+func _shot_readability() -> void:
+	await _readability.run(_shot_name)
+
+
 func _shot_on_foot_explore() -> void:
 	var bot: FightBot = await _start_bot(FightBot.Plan.ON_FOOT)
 	await _until(func() -> bool: return bot.stage == FightBot.Stage.TRAVEL, "bot to leave camp")
@@ -260,38 +277,6 @@ func _shot_mounted_gallop_gnome() -> void:
 				bot.cat.rider_seated,
 				player.camera.yaw,
 				bot.cat.rotation.y
-			]
-		)
-	)
-
-
-func _shot_fog_gate_prompt() -> void:
-	var bot: FightBot = await _start_bot(FightBot.Plan.MOUNTED)
-	await _until(func() -> bool: return bot.level.fog_gate.is_sealed(), "the fog gate to seal")
-	_hold_bot(bot)
-	BotClock.restore()
-	var gate: Node3D = bot.level.fog_gate
-	var player: Player = bot.player
-	player.lock_selector.release()
-	player.camera.lock_target = null
-	await _frames(2)
-	var to_gate: Vector3 = gate.global_position - player.global_position
-	player.camera.yaw = atan2(-to_gate.x, -to_gate.z)
-	player.camera.pitch = deg_to_rad(-6.0)
-	await _frames(30)
-	print(
-		(
-			(
-				"game_capture.gd: gate: sealed=%s gate_dist=%.1f cam_yaw=%.2f want_yaw=%.2f "
-				+ "lock=%s player_dead=%s"
-			)
-			% [
-				gate.is_sealed(),
-				to_gate.length(),
-				player.camera.yaw,
-				atan2(-to_gate.x, -to_gate.z),
-				player.lock_selector.current_target,
-				player.health.is_dead()
 			]
 		)
 	)

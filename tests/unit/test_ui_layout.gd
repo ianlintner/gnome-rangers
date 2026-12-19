@@ -86,12 +86,16 @@ func test_controls_card_headers_sit_over_their_columns() -> void:
 	var hint: Label = card.get_node("Rows/DismissHint") as Label
 	assert_not_null(hint, "dismiss hint exists")
 	if hint != null:
-		assert_gte(hint.get_theme_font_size(&"font_size"), 12, "hint is legible")
-		var keys: String = ControlsCard.glyphs_for_actions(ControlsCard.CONFIRM_ACTIONS, false)
-		var pad: String = ControlsCard.glyphs_for_actions(ControlsCard.CONFIRM_ACTIONS, true)
+		assert_gte(hint.get_theme_font_size(&"font_size"), 16, "hint is legible")
+		assert_gt(
+			hint.get_theme_font_size(&"font_size"),
+			grid.get_child(3).get_theme_font_size(&"font_size"),
+			"hint is more prominent than the body"
+		)
+		assert_lt(hint.text.length(), 32, "hint is short")
 		assert_string_contains(hint.text, "dismiss", "hint says how to dismiss")
-		assert_string_contains(hint.text, keys, "hint names the bound keyboard keys")
-		assert_string_contains(hint.text, pad, "hint names the bound gamepad button")
+		assert_string_contains(hint.text, "E", "names the key")
+		assert_string_contains(hint.text, "A", "names the pad button")
 	card.free()
 
 
@@ -136,6 +140,35 @@ func test_hud_prompt_boss_and_overlay_card_do_not_overlap() -> void:
 		card_rect.encloses(hint.get_global_rect()),
 		"hint fits in card: %s / %s" % [hint.get_global_rect(), card_rect]
 	)
+
+
+func test_overlay_card_leaves_bars_prompt_and_reticle_clear_at_720p_and_1080p() -> void:
+	for size: Vector2 in [SIZE, Vector2(1920.0, 1080.0)]:
+		_host.size = Vector2i(int(size.x), int(size.y))
+		var hud: Hud = HUD.instantiate() as Hud
+		_host.add_child(hud)
+		EventBus.mount_mounted.emit()
+		EventBus.aim_changed.emit(true)
+		EventBus.mount_prompt_changed.emit(true, false)
+		var card: ControlsCard = CARD.instantiate() as ControlsCard
+		card.layout_as_hud_overlay()
+		hud.add_child(card)
+		await _settle()
+		var screen: Rect2 = Rect2(Vector2.ZERO, size)
+		var card_rect: Rect2 = card.get_global_rect()
+		var bars: Rect2 = hud.get_node("BarsPanel").get_global_rect()
+		var prompt: Rect2 = hud.get_node("PromptPanel").get_global_rect()
+		var reticle: Rect2 = Rect2(size * 0.5 - Vector2(52.0, 52.0), Vector2(104.0, 104.0))
+		assert_true(screen.encloses(card_rect), "card on screen at %s" % size)
+		assert_true(screen.encloses(bars), "bars on screen at %s" % size)
+		assert_true(card.get_global_rect().encloses(card.get_node("Rows").get_global_rect()))
+		assert_false(card_rect.intersects(bars), "card clears the bars at %s" % size)
+		assert_false(card_rect.intersects(prompt), "card clears the prompt at %s" % size)
+		assert_false(card_rect.intersects(reticle), "card leaves the reticle visible at %s" % size)
+		assert_true(hud.reticle_root().visible, "reticle visible")
+		assert_false(prompt.intersects(reticle), "prompt clears the reticle at %s" % size)
+		hud.free()
+	_host.size = Vector2i(int(SIZE.x), int(SIZE.y))
 
 
 func _settle() -> void:

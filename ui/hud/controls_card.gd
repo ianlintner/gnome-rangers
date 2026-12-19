@@ -8,20 +8,33 @@ extends PanelContainer
 signal dismissed(card: ControlsCard)
 
 ## One row per concept; all bound actions of a group are shown together.
+## `extra_keyboard` prefixes input that has no InputMap action (mouse motion);
+## `sequence` shows "A + B" (hold the first, press the second) instead of "A / B".
 const GROUPS: Array = [
 	{"label": "Move", "actions": [&"move_forward", &"move_back", &"move_left", &"move_right"]},
-	{"label": "Look", "actions": [&"look_up", &"look_down", &"look_left", &"look_right"]},
+	{
+		"label": "Look",
+		"actions": [&"look_up", &"look_down", &"look_left", &"look_right"],
+		"extra_keyboard": "MOUSE",
+	},
 	{"label": "Sprint", "actions": [&"sprint"]},
 	{"label": "Dodge", "actions": [&"dodge"]},
-	{"label": "Light attack", "actions": [&"attack_light"]},
+	{"label": "Light attack (melee)", "actions": [&"attack_light"]},
 	{"label": "Heavy attack", "actions": [&"attack_heavy"]},
-	{"label": "Aim", "actions": [&"aim"]},
-	{"label": "Fire", "actions": [&"fire"]},
+	{"label": "Aim, then fire (bow)", "actions": [&"aim", &"fire"], "sequence": true},
 	{"label": "Lock on", "actions": [&"lock_on"]},
-	{"label": "Interact", "actions": [&"interact"]},
-	{"label": "Call mount", "actions": [&"call_mount"]},
+	{"label": "Rest / interact", "actions": [&"interact"]},
+	{"label": "Whistle for cat", "actions": [&"call_mount"]},
+	{"label": "Mount / dismount", "actions": [&"interact"]},
 	{"label": "Pause", "actions": [&"pause"]},
 ]
+
+## Text sizes at the 1280x720 design size; nothing the player must read is below 16.
+const TITLE_SIZE: int = 22
+const BODY_SIZE: int = 16
+const HINT_SIZE: int = 18
+## Card backing opacity: near-opaque so text contrast holds over any scene behind it.
+const BACKING_ALPHA: float = 0.94
 
 ## Confirm-style actions that dismiss the first-run card.
 const CONFIRM_ACTIONS: Array[StringName] = [&"ui_accept", &"ui_select", &"interact"]
@@ -67,11 +80,26 @@ var _dismissed: bool = false
 func _ready() -> void:
 	_build()
 	var backing := StyleBoxFlat.new()
-	backing.bg_color = Palette.PANEL_BACKING
+	backing.bg_color = backing_color()
 	backing.border_color = Palette.IRON_EDGE
 	backing.set_border_width_all(2)
 	backing.set_corner_radius_all(4)
 	add_theme_stylebox_override("panel", backing)
+
+
+## Palette backing at card opacity; tests measure text contrast against this.
+static func backing_color() -> Color:
+	var color: Color = Palette.PANEL_BACKING
+	color.a = BACKING_ALPHA
+	return color
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
 
 
 func _build() -> void:
@@ -82,48 +110,37 @@ func _build() -> void:
 	column.offset_top = 12.0
 	column.offset_right = -18.0
 	column.offset_bottom = -12.0
+	column.add_theme_constant_override("separation", 4)
 	add_child(column)
 
-	var title := Label.new()
-	title.text = "CONTROLS"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Palette.RIM_LIGHT)
-	column.add_child(title)
+	column.add_child(_label("CONTROLS", TITLE_SIZE, Palette.RIM_LIGHT))
+
+	var hint := _label(dismiss_hint_text(), HINT_SIZE, Palette.RIM_LIGHT)
+	hint.name = "DismissHint"
+	hint.visible = show_dismiss_hint
+	column.add_child(hint)
 
 	var grid := GridContainer.new()
 	grid.name = "Glyphs"
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("h_separation", 20)
 	grid.add_theme_constant_override("v_separation", 2)
 	column.add_child(grid)
 
 	for header_text: String in ["ACTION", "KB / MOUSE", "GAMEPAD"]:
-		var header := Label.new()
-		header.text = header_text
-		header.add_theme_font_size_override("font_size", 12)
-		header.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
-		grid.add_child(header)
+		grid.add_child(_label(header_text, BODY_SIZE, Palette.CANOPY_HAZE))
 
 	for group: Dictionary in GROUPS:
 		var actions: Array = group["actions"]
-		var keyboard: String = glyphs_for_actions(actions, false)
-		var gamepad: String = glyphs_for_actions(actions, true)
-		var label := Label.new()
-		label.text = String(group["label"])
-		label.add_theme_font_size_override("font_size", 13)
-		label.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
-		grid.add_child(label)
-		var kb := Label.new()
-		kb.text = keyboard
-		kb.add_theme_font_size_override("font_size", 13)
-		kb.add_theme_color_override("font_color", Palette.RIM_LIGHT)
-		grid.add_child(kb)
-		var pad := Label.new()
-		pad.text = gamepad
-		pad.add_theme_font_size_override("font_size", 13)
-		pad.add_theme_color_override("font_color", Palette.BLANKET_OCHRE)
-		grid.add_child(pad)
+		var keyboard: String = glyphs_for_group(group, false)
+		var gamepad: String = glyphs_for_group(group, true)
+		grid.add_child(_label(String(group["label"]), BODY_SIZE, Palette.CANOPY_HAZE))
+		grid.add_child(_label(keyboard, BODY_SIZE, Palette.RIM_LIGHT))
+		grid.add_child(_label(gamepad, BODY_SIZE, Palette.BLANKET_OCHRE))
 		for action: StringName in actions:
+			# Actions shared by two rows (interact: rest and mount) keep the first row.
+			if _rows.has(action):
+				continue
 			_rows[action] = {
 				"label": String(group["label"]),
 				"keyboard": keyboard,
@@ -131,19 +148,17 @@ func _build() -> void:
 				"actions": actions,
 			}
 
-	var hint := Label.new()
-	hint.name = "DismissHint"
-	hint.text = (
-		"Press %s  (pad %s) to dismiss"
+
+## Short dismiss line built from the live `interact` bindings (every CONFIRM_ACTIONS
+## input still dismisses; this names the primary one on each device).
+static func dismiss_hint_text() -> String:
+	return (
+		"Press %s or %s to dismiss"
 		% [
-			glyphs_for_actions(CONFIRM_ACTIONS, false),
-			glyphs_for_actions(CONFIRM_ACTIONS, true),
+			glyphs_for_actions([&"interact"], false),
+			glyphs_for_actions([&"interact"], true),
 		]
 	)
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Palette.CANOPY_HAZE)
-	hint.visible = show_dismiss_hint
-	column.add_child(hint)
 
 
 func row_count() -> int:
@@ -156,6 +171,22 @@ func row_for_action(action: StringName) -> Dictionary:
 
 func auto_dismiss_enabled() -> bool:
 	return dismiss_on_confirm
+
+
+static func glyphs_for_group(group: Dictionary, gamepad: bool) -> String:
+	var actions: Array = group["actions"]
+	if group.get("sequence", false):
+		var parts: Array[String] = []
+		for action: StringName in actions:
+			var glyph: String = glyphs_for_actions([action], gamepad)
+			if not glyph.is_empty():
+				parts.append(glyph)
+		return " + ".join(parts)
+	var text: String = glyphs_for_actions(actions, gamepad)
+	var extra: String = String(group.get("extra_keyboard", ""))
+	if not gamepad and not extra.is_empty() and not text.is_empty():
+		return "%s / %s" % [extra, text]
+	return text
 
 
 static func glyphs_for_actions(actions: Array, gamepad: bool) -> String:
@@ -194,16 +225,17 @@ static func _glyph_for_event(event: InputEvent, gamepad: bool) -> String:
 	return ""
 
 
-## Places the card as a bottom-left overlay above the HUD.
+## Places the card as a top-left overlay under the bars, clear of the bottom-centre
+## prompt and boss bar at 1280x720.
 func layout_as_hud_overlay() -> void:
 	anchor_left = 0.0
 	anchor_right = 0.0
-	anchor_top = 1.0
-	anchor_bottom = 1.0
+	anchor_top = 0.0
+	anchor_bottom = 0.0
 	offset_left = 24.0
-	offset_top = -456.0
-	offset_right = 436.0
-	offset_bottom = -112.0
+	offset_top = 112.0
+	offset_right = 570.0
+	offset_bottom = 546.0
 
 
 ## Places the card as the right-hand page of a MenuScreen.
@@ -236,7 +268,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	for action: StringName in CONFIRM_ACTIONS:
 		if event.is_action_pressed(action):
-			# Do not consume the press: gameplay systems using _unhandled_input
-			# must still see the same confirm they used to dismiss the card.
+			# The press only dismisses: swallow it so it cannot also dodge (Space),
+			# rest or mount (E) through the polling gameplay states.
+			_swallow(event)
 			dismiss()
 			return
+
+
+## Marks `event` handled and releases the gameplay actions it presses, so polled
+## `Input.is_action_just_pressed` checks do not see the dismissing press. Built-in
+## `ui_*` actions are left alone: they drive menu focus and gameplay never polls them.
+func _swallow(event: InputEvent) -> void:
+	var viewport: Viewport = get_viewport()
+	if viewport != null:
+		viewport.set_input_as_handled()
+	for action: StringName in InputMap.get_actions():
+		if String(action).begins_with("ui_"):
+			continue
+		if event.is_action(action):
+			Input.action_release(action)

@@ -11,6 +11,10 @@ const BAR_WIDTH: float = 240.0
 const BAR_HEIGHT: float = 10.0
 const BORDER: int = 2
 const BOSS_WIDTH: float = 560.0
+## Bar captions: text, so the three bars are told apart without relying on colour.
+const HEALTH_LABEL := "HP"
+const STAMINA_LABEL := "STAMINA"
+const MOUNT_LABEL := "CAT HP"
 
 const PROMPT_PANEL: PackedScene = preload("res://ui/hud/prompt_panel.tscn")
 const OBJECTIVE_LINE: PackedScene = preload("res://ui/hud/objective_line.tscn")
@@ -26,7 +30,10 @@ var _health_fill: ProgressBar
 var _health_ghost: ProgressBar
 var _stamina_fill: ProgressBar
 var _mount_fill: ProgressBar
-var _mount_root: PanelContainer
+var _mount_root: Control
+var _health_label: Label
+var _stamina_label: Label
+var _mount_label: Label
 var _boss_root: PanelContainer
 var _boss_name: Label
 var _boss_fill: ProgressBar
@@ -117,33 +124,44 @@ func _process(delta: float) -> void:
 
 
 func _build_bars() -> void:
+	# One near-opaque backing behind all three rows keeps the labels legible over any scene.
+	var panel := PanelContainer.new()
+	panel.name = "BarsPanel"
+	panel.position = Vector2(24.0, 24.0)
+	panel.add_theme_stylebox_override(&"panel", HudBuilder.text_backing_style())
+	add_child(panel)
 	var root := VBoxContainer.new()
 	root.name = "Bars"
-	root.position = Vector2(24.0, 24.0)
 	root.add_theme_constant_override(&"separation", 6)
-	add_child(root)
+	panel.add_child(root)
 
+	# Each bar differs by a text label and by length, not only by colour.
+	var health_row := HudBuilder.bar_row(root, "HealthRow", HEALTH_LABEL)
+	_health_label = health_row.get_node("Label") as Label
 	# The ghost sits behind the health fill in the same track.
 	var track: PanelContainer = PanelContainer.new()
 	track.name = "HealthTrack"
 	track.custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT + 2 * BORDER)
 	track.add_theme_stylebox_override(&"panel", HudBuilder.backing_style())
-	root.add_child(track)
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	health_row.add_child(track)
 	_health_ghost = HudBuilder.overlaid_bar("HealthGhost", Palette.CANOPY_HAZE.darkened(0.3), track)
 	_health_fill = HudBuilder.overlaid_bar("Health", Palette.HEALTH, track)
 	# Stack both progress bars in the same rectangle.
 	_health_ghost.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_health_fill.set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	_stamina_fill = HudBuilder.bar(root, "Stamina", Palette.STAMINA, BAR_WIDTH * 0.8, BAR_HEIGHT)
-	_mount_root = PanelContainer.new()
-	_mount_root.name = "Mount"
-	_mount_root.add_theme_stylebox_override(&"panel", HudBuilder.backing_style())
-	root.add_child(_mount_root)
-	var inner := VBoxContainer.new()
-	_mount_root.add_child(inner)
+	var stamina_row := HudBuilder.bar_row(root, "StaminaRow", STAMINA_LABEL)
+	_stamina_label = stamina_row.get_node("Label") as Label
+	_stamina_fill = HudBuilder.bar(
+		stamina_row, "Stamina", Palette.STAMINA, BAR_WIDTH * 0.8, BAR_HEIGHT
+	)
+
+	# The cat row (label and bar) is one node, so the label can never outlive the bar.
+	_mount_root = HudBuilder.bar_row(root, "Mount", MOUNT_LABEL)
+	_mount_label = _mount_root.get_node("Label") as Label
 	_mount_fill = HudBuilder.bar(
-		inner, "MountHealth", Palette.MOUNT_HEALTH, BAR_WIDTH * 0.6, BAR_HEIGHT
+		_mount_root, "MountHealth", Palette.MOUNT_HEALTH, BAR_WIDTH * 0.6, BAR_HEIGHT
 	)
 	_mount_root.visible = false
 
@@ -154,7 +172,7 @@ func _build_boss_bar() -> void:
 	_boss_root.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_boss_root.position = Vector2(-BOSS_WIDTH * 0.5, -96.0)
 	_boss_root.custom_minimum_size = Vector2(BOSS_WIDTH, 52.0)
-	_boss_root.add_theme_stylebox_override(&"panel", HudBuilder.backing_style())
+	_boss_root.add_theme_stylebox_override(&"panel", HudBuilder.text_backing_style())
 	add_child(_boss_root)
 	_boss_root.visible = false
 
@@ -165,7 +183,7 @@ func _build_boss_bar() -> void:
 	_boss_name.name = "BossName"
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_name.add_theme_font_size_override(&"font_size", 18)
-	_boss_name.add_theme_color_override(&"font_color", Palette.STAMINA)
+	_boss_name.add_theme_color_override(&"font_color", Palette.RIM_LIGHT)
 	inner.add_child(_boss_name)
 	_boss_fill = HudBuilder.bar(
 		inner, "BossHealth", Palette.HEALTH, BOSS_WIDTH - 2 * BORDER, BAR_HEIGHT
@@ -326,6 +344,18 @@ func mount_ratio() -> float:
 
 func mount_root() -> Control:
 	return _mount_root
+
+
+func health_label() -> Label:
+	return _health_label
+
+
+func stamina_label() -> Label:
+	return _stamina_label
+
+
+func mount_label() -> Label:
+	return _mount_label
 
 
 func boss_root() -> Control:
