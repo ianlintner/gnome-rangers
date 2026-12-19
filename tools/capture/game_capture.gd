@@ -34,10 +34,14 @@ const SHOTS: Dictionary = {
 	&"approach_wide": &"_shot_approach_wide",
 	&"arena_wide": &"_shot_arena_wide",
 	&"cat_mounted_20m": &"_shot_cat_mounted_20m",
-	&"floor_bend_0": &"_shot_floor_bend_0",
-	&"floor_bend_1": &"_shot_floor_bend_1",
-	&"floor_bend_2": &"_shot_floor_bend_2",
+	&"floor_bend_0": &"_shot_floor_bend",
+	&"floor_bend_1": &"_shot_floor_bend",
+	&"floor_bend_2": &"_shot_floor_bend",
 	&"slam_telegraph": &"_shot_slam_telegraph",
+	&"mounted_rear_idle": &"_shot_mounted_runtime",
+	&"mounted_rear_turn": &"_shot_mounted_runtime",
+	&"mounted_rear_gallop": &"_shot_mounted_runtime",
+	&"mounted_aim": &"_shot_mounted_runtime",
 	# GR-ENCOUNTERS visual evidence; framing lives in EncounterShots.
 	&"approach_encounter_1": &"_shot_approach_encounter_1",
 	&"approach_encounter_2": &"_shot_approach_encounter_2",
@@ -48,6 +52,7 @@ var _tier: int = Settings.TIER_HIGH
 var _requested: Array[StringName] = []
 var _polish: PolishShots = null
 var _encounters: EncounterShots = null
+var _mount_shots: MountShots = null
 var _shot_name: StringName = &""
 var _viewport: SubViewport = null
 var _game: GameFlow = null
@@ -79,6 +84,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	_polish = PolishShots.new(self)
 	_encounters = EncounterShots.new(self)
+	_mount_shots = MountShots.new(self)
 	_run()
 
 
@@ -246,14 +252,12 @@ func _shot_mounted_gallop_gnome() -> void:
 		(
 			(
 				"game_capture.gd: mounted: player.mount=%s cat.rider_is_player=%s seated=%s "
-				+ "player.visible=%s scale=%s cam_yaw=%.2f cat_yaw=%.2f"
+				+ "cam_yaw=%.2f cat_yaw=%.2f"
 			)
 			% [
 				player.mount,
 				bot.cat.rider == player,
 				bot.cat.rider_seated,
-				player.visible,
-				player.scale,
 				player.camera.yaw,
 				bot.cat.rotation.y
 			]
@@ -369,16 +373,12 @@ func _shot_arena_wide() -> void:
 	await _polish.arena_wide()
 
 
-func _shot_floor_bend_0() -> void:
-	await _polish.floor_bend(0)
+func _shot_floor_bend() -> void:
+	await _polish.floor_bend(int(String(_shot_name).get_slice("_", 2)))
 
 
-func _shot_floor_bend_1() -> void:
-	await _polish.floor_bend(1)
-
-
-func _shot_floor_bend_2() -> void:
-	await _polish.floor_bend(2)
+func _shot_mounted_runtime() -> void:
+	await _mount_shots.run(_shot_name)
 
 
 func _shot_cat_mounted_20m() -> void:

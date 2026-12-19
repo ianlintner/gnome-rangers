@@ -88,6 +88,7 @@ func _ready() -> void:
 	hurtbox.damaged.connect(_check_knock_off)
 	interactable.interacted.connect(_on_interacted)
 	_setup_saddle()
+	CatSilhouette.attach(model)
 	animator.setup(model, stats)
 	state_machine.state_changed.connect(_on_state_changed)
 	state_machine.transition_to(&"Idle")
