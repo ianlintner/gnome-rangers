@@ -14,6 +14,8 @@ const BANK: Dictionary = {
 	&"grukk_slam": "res://assets/audio/sfx/grukk_slam.wav",
 	&"ui_confirm": "res://assets/audio/sfx/ui_confirm.wav",
 	&"ui_back": "res://assets/audio/sfx/ui_back.wav",
+	&"mount_settle": "res://assets/audio/sfx/mount_settle.wav",
+	&"checkpoint_chime": "res://assets/audio/sfx/checkpoint_chime.wav",
 }
 
 var _players: Dictionary[StringName, AudioStreamPlayer] = {}
@@ -37,6 +39,9 @@ func _ready() -> void:
 	EventBus.boss_roar.connect(_on_boss_roar)
 	EventBus.boss_slam.connect(_on_boss_slam)
 	EventBus.ui_sound.connect(_on_ui_sound)
+	# Confirmation cues: only the completed mount and a completed rest, never proximity.
+	EventBus.mount_mounted.connect(_on_mount_mounted)
+	EventBus.checkpoint_rested.connect(_on_checkpoint_rested)
 
 
 func _play(cue: StringName) -> void:
@@ -72,6 +77,14 @@ func _on_cat_whistled() -> void:
 
 func _on_cat_pounced() -> void:
 	_play(&"pounce")
+
+
+func _on_mount_mounted() -> void:
+	_play(&"mount_settle")
+
+
+func _on_checkpoint_rested(_checkpoint: Node) -> void:
+	_play(&"checkpoint_chime")
 
 
 func _on_boss_roar(_boss: Node) -> void:

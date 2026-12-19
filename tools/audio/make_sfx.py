@@ -109,6 +109,30 @@ def ui_back(t: float, length: float, rng: random.Random, white: float) -> float:
     return math.sin(2 * math.pi * f * t) * envelope(t, length, 0.004, 1.2) * 0.45
 
 
+def mount_settle(t: float, length: float, rng: random.Random, white: float) -> float:
+    """Leather saddle creak-and-thump followed by two small buckle clinks."""
+    thump = math.sin(2 * math.pi * (110.0 - 40.0 * t / length) * t) * math.exp(-t * 18.0)
+    leather = white * math.exp(-t * 26.0) * 0.35
+    creak = math.sin(2 * math.pi * (210.0 + 90.0 * math.sin(t * 40.0)) * t) * math.exp(-t * 9.0) * 0.12
+    clink = 0.0
+    for start, freq in ((0.11, 2150.0), (0.17, 2870.0)):
+        if t >= start:
+            dt = t - start
+            clink += math.sin(2 * math.pi * freq * dt) * math.exp(-dt * 46.0) * 0.28
+    return (thump * 0.75 + leather + creak + clink) * envelope(t, length, 0.002, 1.2)
+
+
+def checkpoint_chime(t: float, length: float, rng: random.Random, white: float) -> float:
+    """Soft ascending three-note chime (C5, E5, G5) with gentle bell partials."""
+    out = 0.0
+    for start, freq in ((0.0, 523.25), (0.14, 659.25), (0.28, 783.99)):
+        if t >= start:
+            dt = t - start
+            note = math.sin(2 * math.pi * freq * dt) + 0.3 * math.sin(2 * math.pi * freq * 2.0 * dt)
+            out += note * min(1.0, dt / 0.008) * math.exp(-dt * 5.5) * 0.4
+    return out * envelope(t, length, 0.001, 0.8)
+
+
 CUES: dict[str, tuple[float, int, Cue]] = {
     "swing": (0.28, 11, swing),
     "flesh_hit": (0.22, 12, flesh_hit),
@@ -121,6 +145,8 @@ CUES: dict[str, tuple[float, int, Cue]] = {
     "grukk_slam": (0.70, 19, grukk_slam),
     "ui_confirm": (0.16, 20, ui_confirm),
     "ui_back": (0.16, 21, ui_back),
+    "mount_settle": (0.34, 22, mount_settle),
+    "checkpoint_chime": (0.90, 23, checkpoint_chime),
 }
 
 
