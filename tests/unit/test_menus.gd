@@ -171,5 +171,5 @@ func test_settings_menu_exposes_all_five_options() -> void:
 	var menu: Control = (MENUS[2] as PackedScene).instantiate() as Control
 	add_child_autofree(menu)
 	var labels: String = " ".join(menu.option_labels())
-	for token: String in ["Mouse", "Stick", "Invert Y", "FOV", "volume", "Quality"]:
+	for token: String in ["Mouse", "Stick", "Invert Y", "FOV", "volume", "Graphics"]:
 		assert_true(labels.contains(token), "option %s" % token)

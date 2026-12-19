@@ -13,11 +13,16 @@ const SECTION_TUTORIAL := &"tutorial"
 
 const DEFAULT_PATH := "user://settings.cfg"
 
-## Quality tier indices match RootfallHollow.QualityTier where they overlap (0 = DEV,
-## 1 = HIGH). Index 2 is reserved for an ULTRA preset and clamps to HIGH for now.
+## Saved quality values keep the on-disk indices (0 = DEV, 1 = HIGH); note this is the
+## opposite order of RootfallHollow.QualityTier, so main.gd converts explicitly. The player
+## sees two modes: Performance (DEV tier, the default when nothing is saved) and Quality
+## (HIGH tier, opt-in). Legacy files may hold 2 (the old unimplemented ULTRA); it resolves
+## to HIGH, exactly what it rendered before, so no third mode is ever presented.
 const TIER_DEV: int = 0
 const TIER_HIGH: int = 1
-const TIER_ULTRA: int = 2
+const TIER_LABEL_DEV: String = "Performance"
+const TIER_LABEL_HIGH: String = "Quality"
+const DEFAULT_TIER: int = TIER_DEV
 
 static var _path: String = DEFAULT_PATH
 
@@ -28,7 +33,7 @@ static var _path: String = DEFAULT_PATH
 @export_range(0.0, 1.0, 0.01) var master_volume: float = 1.0
 @export_range(0.0, 1.0, 0.01) var music_volume: float = 0.8
 @export_range(0.0, 1.0, 0.01) var sfx_volume: float = 0.9
-@export_range(0, 2, 1) var quality_tier: int = TIER_HIGH
+@export_range(0, 1, 1) var quality_tier: int = DEFAULT_TIER
 ## True once the first-run controls card has been dismissed.
 @export var seen_tutorial: bool = false
 
@@ -36,6 +41,16 @@ static var _path: String = DEFAULT_PATH
 ## Redirects the config path; used by tests and nothing else.
 static func configure_for_tests(path: String) -> void:
 	_path = path
+
+
+## Maps any saved index onto the two presented modes: <= 0 is DEV, anything higher
+## (including legacy 2 and out-of-range values) is HIGH.
+static func normalize_tier(value: int) -> int:
+	return TIER_DEV if value <= TIER_DEV else TIER_HIGH
+
+
+static func tier_label(value: int) -> String:
+	return TIER_LABEL_DEV if normalize_tier(value) == TIER_DEV else TIER_LABEL_HIGH
 
 
 static func config_path() -> String:
@@ -86,7 +101,9 @@ func load() -> bool:
 		float(config.get_value(SECTION_AUDIO, &"music_volume", music_volume)), 0.0, 1.0
 	)
 	sfx_volume = clampf(float(config.get_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)), 0.0, 1.0)
-	quality_tier = clampi(int(config.get_value(SECTION_VIDEO, &"quality_tier", quality_tier)), 0, 2)
+	quality_tier = normalize_tier(
+		int(config.get_value(SECTION_VIDEO, &"quality_tier", DEFAULT_TIER))
+	)
 	seen_tutorial = bool(config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial))
 	return true
 
