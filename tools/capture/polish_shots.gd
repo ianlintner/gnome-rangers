@@ -32,6 +32,37 @@ func arena_wide() -> void:
 	await game.call(&"_frames", 30)
 
 
+## Walks the camera along the sharpest path bend (waypoint 3), `step` x 0.7 m per frame, at
+## player eye height, so adjacent frames can be compared for swimming, pop or hard borders.
+func floor_bend(step: int) -> void:
+	var level: RootfallHollow = await game.call(&"_start_game")
+	await game.call(&"_frames", 30)
+	var bend: Vector3 = RootfallLayout.path_point(3)
+	var heading_in: Vector3 = (bend - RootfallLayout.path_point(2)).normalized()
+	var heading_out: Vector3 = (RootfallLayout.path_point(4) - bend).normalized()
+	var eye: Vector3 = bend - heading_in * (5.0 - 0.7 * float(step))
+	eye.y = 1.7
+	var focus: Vector3 = bend + heading_out * 14.0
+	focus.y = 0.2
+	_place_camera(level, eye, focus, 70.0)
+	await game.call(&"_frames", 30)
+	# Draw-call evidence for the floor change: decals add passes, the shader floor should not.
+	print(
+		(
+			"floor_bend_%d draw_calls=%d objects=%d"
+			% [
+				step,
+				RenderingServer.get_rendering_info(
+					RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME
+				),
+				RenderingServer.get_rendering_info(
+					RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME
+				),
+			]
+		)
+	)
+
+
 func cat_mounted_20m() -> void:
 	var bot: FightBot = await game.call(&"_start_bot", FightBot.Plan.MOUNTED)
 	await game.call(

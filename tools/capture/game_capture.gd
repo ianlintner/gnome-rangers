@@ -34,6 +34,9 @@ const SHOTS: Dictionary = {
 	&"approach_wide": &"_shot_approach_wide",
 	&"arena_wide": &"_shot_arena_wide",
 	&"cat_mounted_20m": &"_shot_cat_mounted_20m",
+	&"floor_bend_0": &"_shot_floor_bend_0",
+	&"floor_bend_1": &"_shot_floor_bend_1",
+	&"floor_bend_2": &"_shot_floor_bend_2",
 	&"slam_telegraph": &"_shot_slam_telegraph",
 	# GR-ENCOUNTERS visual evidence; framing lives in EncounterShots.
 	&"approach_encounter_1": &"_shot_approach_encounter_1",
@@ -364,6 +367,18 @@ func _shot_approach_wide() -> void:
 
 func _shot_arena_wide() -> void:
 	await _polish.arena_wide()
+
+
+func _shot_floor_bend_0() -> void:
+	await _polish.floor_bend(0)
+
+
+func _shot_floor_bend_1() -> void:
+	await _polish.floor_bend(1)
+
+
+func _shot_floor_bend_2() -> void:
+	await _polish.floor_bend(2)
 
 
 func _shot_cat_mounted_20m() -> void:

@@ -22,7 +22,7 @@ All CC0 (public domain dedication), downloaded at 1K from [Poly Haven](https://p
 | Asset | Author | Used for |
 | --- | --- | --- |
 | [`forrest_ground_01`](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | Rootfall Hollow terrain (`assets/textures/forrest_ground_01/`) |
-| [`leaves_forest_ground`](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi (processing), Dimitrios Savva (photography) | Leaf-litter decals along the path (`assets/textures/leaves_forest_ground/`) |
+| [`leaves_forest_ground`](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi (processing), Dimitrios Savva (photography) | Leaf-litter blended along the path by the forest-floor shader (`assets/textures/leaves_forest_ground/`) |
 
 ## Generated audio
 
