@@ -27,6 +27,15 @@ extends Resource
 ## Exponential rate at which arm length, offset and fov ease into and out of aim mode.
 @export var aim_smoothing: float = 10.0
 
+@export_group("Mounted")
+## Extra pull-back (m) while riding so the cat's head and ears clear the rider.
+@export var mounted_extra_arm: float = 1.0
+## Extra pivot height (m) while riding: a higher view shows the cat ahead of the rider.
+@export var mounted_pivot_lift: float = 0.35
+## Sideways camera offset (m) while riding; positive moves the camera right so the cat's
+## head and ears show past the rider's shoulder instead of behind the hat.
+@export var mounted_shoulder_offset: float = 0.5
+
 @export_group("Smoothing")
 ## Exponential follow rate for the pivot position (1/s); higher is snappier.
 @export var follow_smoothing: float = 14.0

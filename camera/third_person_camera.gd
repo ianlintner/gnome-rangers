@@ -70,7 +70,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	if _target != null:
-		var goal: Vector3 = _target.global_position + Vector3.UP * tuning.pivot_height
+		var goal: Vector3 = _target.global_position + Vector3.UP * _pivot_height()
 		global_position = global_position.lerp(goal, 1.0 - exp(-tuning.follow_smoothing * delta))
 	if is_instance_valid(lock_target) and _target != null and not aiming:
 		_frame_lock_target(delta)
@@ -143,14 +143,33 @@ func set_aim_mode(active: bool) -> void:
 func _ease_aim_framing(delta: float) -> void:
 	var blend: float = 1.0 - exp(-tuning.aim_smoothing * delta)
 	_arm.spring_length = lerpf(_arm.spring_length, _desired_arm(), blend)
-	camera.h_offset = lerpf(camera.h_offset, tuning.aim_shoulder_offset if aiming else 0.0, blend)
+	camera.h_offset = lerpf(camera.h_offset, _desired_h_offset(), blend)
 	camera.fov = lerpf(camera.fov, tuning.aim_fov if aiming else _base_fov, blend)
+
+
+## True while the followed player is riding the cat (set from the mounting start to the
+## dismount or knock-off, so the framing restores itself on foot).
+func is_mounted() -> bool:
+	var rider := _target as Player
+	return rider != null and rider.mount != null
+
+
+func _pivot_height() -> float:
+	return tuning.pivot_height + (tuning.mounted_pivot_lift if is_mounted() else 0.0)
+
+
+func _desired_h_offset() -> float:
+	if aiming:
+		return tuning.aim_shoulder_offset
+	return tuning.mounted_shoulder_offset if is_mounted() else 0.0
 
 
 func _desired_arm() -> float:
 	if aiming:
 		return tuning.aim_arm_length
 	var extra: float = tuning.lock_on_extra_arm if is_instance_valid(lock_target) else 0.0
+	if is_mounted():
+		extra = maxf(extra, tuning.mounted_extra_arm)
 	return _base_arm + extra
 
 
