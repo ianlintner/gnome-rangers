@@ -21,8 +21,15 @@ const HIGH_FOG_LENGTH: float = 80.0
 ## copy, never to the shared `forest_day.tres`.
 const FOG_LIGHT_ENERGY: float = 0.6
 const VOLUMETRIC_FOG_DENSITY: float = 0.009
-const VOLUMETRIC_FOG_ALBEDO := Color(0.62, 0.66, 0.52, 1.0)
+const VOLUMETRIC_FOG_ALBEDO := Color(0.58, 0.65, 0.58, 1.0)
 const VOLUMETRIC_FOG_ANISOTROPY: float = 0.82
+## Figure-ground (GR-READ 4/6): the haze and fill read yellow-olive, the same hue as the path
+## and the actors' warm browns. A restrained cooler fill (same luminance as the shared
+## `forest_day` ambient, hue shifted toward blue-green) and a cooler fog albedo, not a
+## brightening, let the per-actor edge lights in [ActorFigureGround] separate silhouettes.
+## Private environment copy only; HIGH and DEV share it.
+const AMBIENT_FILL_COLOR := Color(0.18, 0.25, 0.22, 1.0)
+const FOG_LIGHT_COLOR := Color(0.74, 0.80, 0.76, 1.0)
 
 ## The tier applied to this level's environment copy.
 @export var quality_tier: QualityTier = QualityTier.HIGH
@@ -112,6 +119,8 @@ func apply_quality_tier(tier: QualityTier) -> void:
 	environment.volumetric_fog_density = VOLUMETRIC_FOG_DENSITY
 	environment.volumetric_fog_albedo = VOLUMETRIC_FOG_ALBEDO
 	environment.volumetric_fog_anisotropy = VOLUMETRIC_FOG_ANISOTROPY
+	environment.ambient_light_color = AMBIENT_FILL_COLOR
+	environment.fog_light_color = FOG_LIGHT_COLOR
 	if tier != QualityTier.DEV:
 		# Documented HIGH override (docs/art-direction.md): deeper fog for god rays.
 		environment.volumetric_fog_length = HIGH_FOG_LENGTH

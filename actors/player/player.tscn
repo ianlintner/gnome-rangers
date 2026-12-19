@@ -32,6 +32,7 @@
 [ext_resource type="Script" path="res://actors/player/states/knocked_off_state.gd" id="m_KnockedOff"]
 [ext_resource type="PackedScene" uid="uid://jg8wf4elxxsa" path="res://assets/characters/gnome_ranger/gnome_ranger.glb" id="25_model"]
 [ext_resource type="Script" path="res://actors/player/player_animator.gd" id="26_animator"]
+[ext_resource type="Script" path="res://fx/figure_ground/actor_figure_ground.gd" id="99_figure"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.3
@@ -139,3 +140,8 @@ script = ExtResource("m_Dismounting")
 
 [node name="KnockedOff" type="Node" parent="StateMachine"]
 script = ExtResource("m_KnockedOff")
+
+[node name="FigureGround" type="Node" parent="."]
+script = ExtResource("99_figure")
+role = 0
+model_path = NodePath("../PlayerModel")

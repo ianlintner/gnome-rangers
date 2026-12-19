@@ -193,8 +193,21 @@ func test_quality_tier_round_trips_high_dev_high() -> void:
 		high_environment.volumetric_fog_anisotropy, RootfallHollow.VOLUMETRIC_FOG_ANISOTROPY, 0.0001
 	)
 
+	# Figure-ground fill applies to the private copy in both tiers and never reaches the shared
+	# resource other levels load.
+	var shared: Environment = load("res://fx/environment/forest_day.tres") as Environment
+	assert_ne(high_environment, shared, "the level runs on a private copy")
+	assert_eq(high_environment.ambient_light_color, RootfallHollow.AMBIENT_FILL_COLOR)
+	assert_eq(high_environment.fog_light_color, RootfallHollow.FOG_LIGHT_COLOR)
+	assert_ne(shared.ambient_light_color, RootfallHollow.AMBIENT_FILL_COLOR, "shared untouched")
+	assert_ne(shared.fog_light_color, RootfallHollow.FOG_LIGHT_COLOR, "shared untouched")
+	assert_almost_eq(shared.volumetric_fog_density, 0.012, 0.0001, "shared density untouched")
+	assert_almost_eq(high_environment.ambient_light_energy, shared.ambient_light_energy, 0.0001)
+
 	level.apply_quality_tier(RootfallHollow.QualityTier.DEV)
 	var dev_environment: Environment = level.get_node("WorldEnvironment").environment
+	assert_eq(dev_environment.ambient_light_color, RootfallHollow.AMBIENT_FILL_COLOR)
+	assert_eq(dev_environment.fog_light_color, RootfallHollow.FOG_LIGHT_COLOR)
 	assert_false(dev_environment.sdfgi_enabled)
 	assert_false(dev_environment.ssil_enabled)
 	assert_almost_eq(
@@ -210,6 +223,10 @@ func test_quality_tier_round_trips_high_dev_high() -> void:
 	assert_eq(restored.ssil_enabled, high_environment.ssil_enabled)
 	assert_eq(restored.ssao_enabled, high_environment.ssao_enabled)
 	assert_eq(restored.volumetric_fog_length, 80.0, "restored HIGH fog length")
+	assert_eq(restored.ambient_light_color, high_environment.ambient_light_color)
+	assert_eq(restored.fog_light_color, high_environment.fog_light_color)
+	assert_eq(restored.volumetric_fog_albedo, high_environment.volumetric_fog_albedo)
+	assert_ne(restored, shared, "restored environment is still the private copy")
 	assert_eq(restored.volumetric_fog_detail_spread, high_environment.volumetric_fog_detail_spread)
 	assert_eq(sun.directional_shadow_max_distance, high_distance)
 	assert_eq(viewport.msaa_3d, Viewport.MSAA_2X, "HIGH restores MSAA")
