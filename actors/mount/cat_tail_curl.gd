@@ -21,12 +21,11 @@ var _base: Dictionary = {}
 
 ## Adds the modifier under `skeleton` and returns it, or null when the rig has no tail.
 static func attach(skeleton: Skeleton3D) -> CatTailCurl:
+	if skeleton.find_bone("tail_%02d" % FIRST_BENT) == -1:
+		return null
 	var curl := CatTailCurl.new()
 	curl.name = "TailCurl"
 	skeleton.add_child(curl)
-	if curl._bones.is_empty():
-		curl.queue_free()
-		return null
 	return curl
 
 

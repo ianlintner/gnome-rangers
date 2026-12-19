@@ -2,7 +2,8 @@ class_name MountShots
 extends RefCounted
 ## GR-READ 5/6 mounted evidence shots. Every shot renders through the game's own
 ## [ThirdPersonCamera] with its runtime FOV and pitch untouched: only the yaw is set (to the cat's
-## heading, as a player holding the look stick behind the cat would have it). Rider input is real
+## heading at the start of the shot; the camera does not follow the cat afterwards, so turn/gallop
+## frames show the cat leaving the initial view frame). Rider input is real
 ## input-action presses, so the cat turns, gallops and aims exactly as it does for a player.
 
 ## Frames the cat gets to settle or build speed before the frame is taken.
