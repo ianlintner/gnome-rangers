@@ -14,6 +14,7 @@ const CHECKPOINT_SCENE: String = "res://levels/checkpoint/checkpoint.tscn"
 const FOG_GATE_SCENE: String = "res://levels/rootfall_hollow/fog_gate.tscn"
 const ENCOUNTER_SPOT_SCENE: String = "res://levels/encounters/encounter_spot.tscn"
 const GOBLIN_SCENE: String = "res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn"
+const GOBLIN_SPEAR_SCENE: String = "res://actors/enemies/goblin_spear/goblin_spear.tscn"
 const NAVMESH_PATH: String = "res://levels/rootfall_hollow/navmesh.res"
 const ENVIRONMENT_PATH: String = "res://fx/environment/forest_day.tres"
 const TEXTURES: String = "res://assets/textures/%s/%s_%s.jpg"
@@ -288,11 +289,17 @@ func _add_encounters(level: Node3D) -> void:
 	_attach(level, encounters)
 	var spot_scene := load(ENCOUNTER_SPOT_SCENE) as PackedScene
 	var goblin := load(GOBLIN_SCENE) as PackedScene
+	var spear := load(GOBLIN_SPEAR_SCENE) as PackedScene
 	for waypoint: int in [2, 5]:
 		var spot := spot_scene.instantiate() as EncounterSpot
 		spot.name = "EncounterSpot%d" % waypoint
 		spot.position = RootfallLayout.path_point(waypoint)
-		spot.mob_scenes = [goblin]
+		if waypoint == 5:
+			# Glade 5 ships a skirmisher + spear pair, flanking the approach.
+			spot.mob_scenes = [goblin, spear]
+			spot.spawn_offsets = [Vector3(-1.5, 0.0, 0.0), Vector3(1.5, 0.0, -0.5)]
+		else:
+			spot.mob_scenes = [goblin]
 		encounters.add_child(spot)
 		spot.owner = level
 
