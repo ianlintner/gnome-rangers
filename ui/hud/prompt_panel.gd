@@ -5,11 +5,17 @@ extends PanelContainer
 ## never inspects scene paths or polls gameplay nodes.
 ##
 ## Priority: timed fog note > interaction > mount > whistle > lock-on.
+## Action prompts carry the live keyboard and gamepad binding, read from InputMap
+## each time the panel refreshes, so a rebound key shows without a restart.
 
 const WHISTLE := "Whistle for your cat"
 const MOUNT := "Mount"
 const FOG := "The fog gate seals the arena"
 const LOCK := "Lock on"
+
+const PROMPT_SIZE: int = 18
+## Near-opaque so the text keeps its contrast over any scene behind the panel.
+const BACKING_ALPHA: float = 0.94
 
 ## Seconds the fog-gate note stays on screen after `boss_engaged`.
 @export var fog_prompt_duration: float = 6.0
@@ -22,28 +28,34 @@ var _mounted: bool = false
 var _lock_candidate: bool = false
 var _locked: bool = false
 var _interactable: Node = null
+var _action: StringName = &""
+var _verb: String = ""
 
 
 func _ready() -> void:
 	_label = Label.new()
 	_label.name = "Prompt"
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_font_size_override("font_size", PROMPT_SIZE)
 	_label.add_theme_color_override("font_color", Palette.RIM_LIGHT)
 	add_child(_label)
 	var backing := StyleBoxFlat.new()
-	backing.bg_color = Palette.PANEL_BACKING
+	backing.bg_color = backing_color()
 	backing.border_color = Palette.LEATHER
 	backing.set_border_width_all(2)
 	backing.set_corner_radius_all(3)
+	backing.content_margin_left = 12.0
+	backing.content_margin_right = 12.0
+	backing.content_margin_top = 4.0
+	backing.content_margin_bottom = 4.0
 	add_theme_stylebox_override("panel", backing)
 	anchor_left = 0.5
 	anchor_right = 0.5
 	anchor_top = 1.0
 	anchor_bottom = 1.0
-	offset_left = -190.0
-	offset_right = 190.0
-	offset_top = -152.0
+	offset_left = -230.0
+	offset_right = 230.0
+	offset_top = -156.0
 	offset_bottom = -112.0
 
 	EventBus.interaction_target_changed.connect(_on_interaction_target_changed)
@@ -60,13 +72,39 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _fog_left <= 0.0:
-		return
-	_fog_left = maxf(_fog_left - delta, 0.0)
-	_refresh()
+	if _fog_left > 0.0:
+		_fog_left = maxf(_fog_left - delta, 0.0)
+		_refresh()
+	elif visible:
+		# Bindings can change while a prompt is up; keep its hint current.
+		_render()
 
 
+static func backing_color() -> Color:
+	var color: Color = Palette.PANEL_BACKING
+	color.a = BACKING_ALPHA
+	return color
+
+
+## Bracketed keyboard and gamepad bindings of `action`, e.g. "[E] / [A]".
+static func binding_hint(action: StringName) -> String:
+	var keyboard: String = ControlsCard.glyphs_for_actions([action], false)
+	var pad: String = ControlsCard.glyphs_for_actions([action], true)
+	var parts: Array[String] = []
+	if not keyboard.is_empty():
+		parts.append("[%s]" % keyboard)
+	if not pad.is_empty():
+		parts.append("[%s]" % pad)
+	return " / ".join(parts)
+
+
+## The prompt wording alone (no bindings); this is what priority tests compare.
 func current_prompt() -> String:
+	return _verb
+
+
+## What the label actually shows: the binding hint followed by the wording.
+func displayed_text() -> String:
 	return _label.text if _label != null else ""
 
 
@@ -120,6 +158,7 @@ func reset() -> void:
 
 func _refresh() -> void:
 	var text := ""
+	var action: StringName = &""
 	var interaction_text := ""
 	if is_instance_valid(_interactable) and not _mounted:
 		var target: Interactable = _interactable as Interactable
@@ -129,15 +168,27 @@ func _refresh() -> void:
 		text = FOG
 	elif not interaction_text.is_empty():
 		text = interaction_text
+		action = &"interact"
 	elif _mount_in_range and not _mounted:
 		text = MOUNT
+		action = &"interact"
 	elif _mount_available and not _mounted:
 		text = WHISTLE
+		action = &"call_mount"
 	elif _lock_candidate and not _locked:
 		text = LOCK
-	if _label != null:
-		_label.text = text
+		action = &"lock_on"
+	_verb = text
+	_action = action
+	_render()
 	visible = not text.is_empty()
+
+
+func _render() -> void:
+	if _label == null:
+		return
+	var hint: String = binding_hint(_action) if _action != &"" else ""
+	_label.text = _verb if hint.is_empty() else "%s  %s" % [hint, _verb]
 
 
 func _on_interaction_target_changed(interactable: Node) -> void:

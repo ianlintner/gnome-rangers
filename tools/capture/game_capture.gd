@@ -24,6 +24,10 @@ const SETTINGS_PATH: String = "user://capture_settings.cfg"
 const SHOTS: Dictionary = {
 	&"title_backdrop": &"_shot_title_backdrop",
 	&"first_run_controls": &"_shot_first_run_controls",
+	# GR-READ HUD readability shots.
+	&"pause_controls": &"_shot_pause_controls",
+	&"rest_prompt": &"_shot_rest_prompt",
+	&"whistle_prompt": &"_shot_whistle_prompt",
 	&"on_foot_explore": &"_shot_on_foot_explore",
 	&"mounted_gallop_gnome": &"_shot_mounted_gallop_gnome",
 	&"fog_gate_prompt": &"_shot_fog_gate_prompt",
@@ -49,6 +53,8 @@ const SHOTS: Dictionary = {
 
 var _out_dir: String = DEFAULT_OUT
 var _tier: int = Settings.TIER_HIGH
+## Viewport size in pixels; `--size WxH` overrides the 1280x720 default.
+var _size: Vector2i = SIZE
 var _requested: Array[StringName] = []
 var _polish: PolishShots = null
 var _encounters: EncounterShots = null
@@ -71,6 +77,11 @@ func _ready() -> void:
 			i += 1
 			for shot_name: String in args[i].split(",", false):
 				_requested.append(StringName(shot_name))
+		elif args[i] == "--size" and i + 1 < args.size():
+			i += 1
+			var parts: PackedStringArray = args[i].split("x")
+			if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+				_size = Vector2i(int(parts[0]), int(parts[1]))
 		elif args[i] == "--tier" and i + 1 < args.size():
 			i += 1
 			_tier = Settings.TIER_DEV if args[i] == "dev" else Settings.TIER_HIGH
@@ -131,7 +142,7 @@ func _boot() -> void:
 	settings.quality_tier = _tier
 	settings.save()
 	_viewport = SubViewport.new()
-	_viewport.size = SIZE
+	_viewport.size = _size
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 	_game = MAIN.instantiate() as GameFlow
@@ -216,6 +227,36 @@ func _shot_title_backdrop() -> void:
 func _shot_first_run_controls() -> void:
 	# Until the controls card exists this is the first frame after New Game.
 	await _start_game()
+
+
+func _shot_pause_controls() -> void:
+	await _start_game()
+	await _frames(30)
+	_game.pause()
+	await _frames(2)
+	_game._controls.open_controls(_game, &"paused")
+	await _frames(6)
+
+
+## The player spawns beside the Mushroom Ring checkpoint, so the Rest prompt is live.
+func _shot_rest_prompt() -> void:
+	var level: RootfallHollow = await _start_game()
+	await _frames(60)
+	print("game_capture.gd: prompt=%s" % _prompt_text(level))
+
+
+## Walks the player a short way from camp so Rest drops away and the cat can be whistled.
+func _shot_whistle_prompt() -> void:
+	var level: RootfallHollow = await _start_game()
+	await _frames(30)
+	level.player.global_position += Vector3(0.0, 0.0, -14.0)
+	await _frames(60)
+	print("game_capture.gd: prompt=%s" % _prompt_text(level))
+
+
+func _prompt_text(_level: Node) -> String:
+	var panel: PromptPanel = _game.find_child("PromptPanel", true, false) as PromptPanel
+	return "<none>" if panel == null else "%s visible=%s" % [panel.displayed_text(), panel.visible]
 
 
 func _shot_on_foot_explore() -> void:

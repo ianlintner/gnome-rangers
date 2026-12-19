@@ -112,3 +112,39 @@ func test_hud_uses_only_palette_colours() -> void:
 	assert_eq(_hud.stamina_color(), Palette.BLANKET_OCHRE)
 	assert_eq(_hud.mount_color(), Palette.CAT_SHEEN)
 	assert_eq(_hud.backing_color().a, Palette.PANEL_BACKING.a)
+
+
+func test_bars_are_told_apart_by_text_and_length_not_colour() -> void:
+	assert_eq(_hud.health_label().text, "HP")
+	assert_eq(_hud.stamina_label().text, "STAMINA")
+	assert_eq(_hud.mount_label().text, "CAT HP")
+	var widths: Array[float] = []
+	for bar_name: String in ["HealthTrack", "StaminaTrack", "MountHealthTrack"]:
+		var track: Control = _hud.find_child(bar_name, true, false) as Control
+		assert_not_null(track, bar_name)
+		widths.append(track.custom_minimum_size.x)
+	assert_gt(widths[0], widths[1])
+	assert_gt(widths[1], widths[2])
+
+
+func test_cat_label_follows_the_mount_bar_visibility() -> void:
+	assert_false(_hud.mount_label().is_visible_in_tree(), "hidden before mounting")
+	EventBus.mount_mounted.emit()
+	assert_true(_hud.mount_label().is_visible_in_tree())
+	assert_true(_hud.mount_root().visible)
+	EventBus.mount_dismounted.emit()
+	assert_false(_hud.mount_label().is_visible_in_tree())
+
+
+func test_bar_labels_and_boss_name_are_16_px_with_4_5_contrast() -> void:
+	var backing: Color = ContrastMath.worst_case_backing(HudBuilder.text_backing_style().bg_color)
+	var labels: Array[Label] = [
+		_hud.health_label(),
+		_hud.stamina_label(),
+		_hud.mount_label(),
+		_hud.find_child("BossName", true, false) as Label,
+	]
+	for label: Label in labels:
+		assert_gte(label.get_theme_font_size(&"font_size"), 16, label.name)
+		var ratio: float = ContrastMath.ratio(label.get_theme_color(&"font_color"), backing)
+		assert_gte(ratio, 4.5, "%s contrast %.2f" % [label.name, ratio])
