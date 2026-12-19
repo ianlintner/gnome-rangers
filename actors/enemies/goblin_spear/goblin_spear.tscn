@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" path="res://assets/characters/grukk_orc_brute/grukk_orc_brute.glb" id="21_model"]
 [ext_resource type="Script" path="res://core/components/lock_on_target.gd" id="22_lock"]
 [ext_resource type="Script" path="res://actors/enemies/goblin_spear/spear_prop_tint.gd" id="23_tint"]
+[ext_resource type="Script" path="res://fx/figure_ground/actor_figure_ground.gd" id="99_figure"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.45
@@ -189,3 +190,8 @@ script = ExtResource("20_dead")
 [node name="LockOnTarget" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
 script = ExtResource("22_lock")
+
+[node name="FigureGround" type="Node" parent="."]
+script = ExtResource("99_figure")
+role = 2
+model_path = NodePath("../Model/SpearGlb")

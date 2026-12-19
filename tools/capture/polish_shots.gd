@@ -4,6 +4,10 @@ extends RefCounted
 ## so game_capture.gd stays below its 400 LOC cap. Every shot renders the real
 ## level, a real actor and the real renderer; no output is faked or composited.
 
+## Minimum cosine between Grukk's forward and the direction to the player for a usable
+## windup frame.
+const FACING_MIN: float = 0.8
+
 var game: Node = null
 var _camera: Camera3D = null
 
@@ -112,11 +116,30 @@ func slam_telegraph() -> void:
 	var toward: Vector3 = bot.player.global_position - boss.global_position
 	toward.y = 0.0
 	toward = toward.normalized() if toward.length_squared() > 0.0001 else Vector3.FORWARD
-	var side: Vector3 = Vector3(-toward.z, 0.0, toward.x)
-	var focus: Vector3 = boss.global_position.lerp(bot.player.global_position, 0.4)
-	focus.y += 1.4
-	var eye: Vector3 = focus + side * 7.0 + toward * 6.0 + Vector3(0.0, 3.4, 0.0)
-	_place_camera(bot.level, eye, focus, 48.0)
+	# Evidence needs Grukk facing the player (a back view proves nothing about his weapon edge
+	# or the ring), so refuse the frame instead of capturing him turned away.
+	var facing: float = (-boss.global_basis.z).dot(toward)
+	if facing < FACING_MIN:
+		push_error("PolishShots: slam_telegraph boss not facing the player (dot %.2f)" % facing)
+		game.set(&"_failed", true)
+	# Frame it through the game's own collision-aware third-person camera, locked on to Grukk
+	# exactly as a player would (a free-flying capture camera clips into trunks and rocks).
+	var camera: ThirdPersonCamera = bot.level.player_camera
+	EventBus.lock_on_changed.emit(boss)
+	var to_boss: Vector3 = boss.global_position - bot.player.global_position
+	camera.yaw = atan2(-to_boss.x, -to_boss.z)
+	await game.call(&"_frames", 3)
+	print(
+		(
+			"PolishShots: slam_telegraph facing=%.2f cam=%s boss=%s player=%s"
+			% [
+				facing,
+				camera.get_viewport().get_camera_3d().global_position,
+				boss.global_position,
+				bot.player.global_position
+			]
+		)
+	)
 	_freeze_capture()
 
 

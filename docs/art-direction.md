@@ -50,6 +50,14 @@ Shared by every level through `fx/environment/forest_day.tres`:
   keeps the edge readable in canopy shadow. A broad unshaded additive rim washes a near-black
   albedo pale and must not be used. Every actor material must stay readable at 20 m in the target
   lighting.
+- **Actor figure-ground (`fx/figure_ground/actor_figure_ground.gd`).** The gnome, both goblin
+  variants and Grukk each carry a `FigureGround` node with a hand-authored role (ranger,
+  skirmisher, spear, Grukk): a narrow, scene-lit edge light (the same `rim_light.gdshader`, one
+  additive next pass per surface, cooler for the ranger/skirmisher/Grukk and ochre for the spear)
+  plus an albedo tint of a few percent. Materials are instance-private surface overrides
+  duplicated from the imported GLB materials, so the shared GLBs, `rim_light_pass.tres` and the
+  cat fur are never mutated and `clear()` restores them exactly. Strength stays at or below 0.6
+  with power at or above 2.0: an edge, not an outline.
 
 ## UI chrome (Souls-style minimal)
 
@@ -87,8 +95,11 @@ generated from it by `tools/level/build_rootfall.gd` (seeded, reproducible) and 
   the player looks *into* the beams (backlit haze, as in the concept art).
 - **Overrides of `forest_day.tres`** (a private copy is made at load; the shared resource is never
   edited): `volumetric_fog_length` 80 m (HIGH). Fight-distance readability applies to both tiers:
-  `fog_light_energy` 0.6, `volumetric_fog_density` 0.009, volumetric albedo `(0.62, 0.66, 0.52)`
+  `fog_light_energy` 0.6, `volumetric_fog_density` 0.009, volumetric albedo `(0.58, 0.65, 0.58)`
   and anisotropy 0.82, so the arena haze keeps its beams without bleaching Grukk's olive skin.
+  Figure-ground (both tiers, same luminance, no brightening): a cooler ambient fill
+  `(0.18, 0.25, 0.22)` and fog light `(0.74, 0.80, 0.76)` so the yellow-olive haze and fill stop
+  matching the warm path and the actors' browns.
   The DEV tier (`RootfallHollow.QualityTier.DEV`,
   the iGPU tier used by the perf log) also turns SDFGI, SSIL and SSAO off, shortens the fog to 48 m with a
   48x48 froxel grid, drops the sun shadow distance to 70 m (2048 atlas),
