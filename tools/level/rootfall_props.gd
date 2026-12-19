@@ -13,6 +13,8 @@ var _factory: PropFactory
 var _rng := RandomNumberGenerator.new()
 var _placed: Array[Vector3] = []  # x, z, footprint radius of everything placed so far
 var _owner_root: Node = null
+## Giant-trunk tops (x, top height, z, footprint radius), recorded for the visual-only crowns.
+var _trunk_tops: Array[Vector4] = []
 
 
 func _init(factory: PropFactory) -> void:
@@ -27,6 +29,8 @@ func populate(parent: Node3D, owner_root: Node) -> void:
 	_place_arena_cover(_group(parent, "ArenaCover"))
 	_place_path_trunks(_group(parent, "PathTrunks"))
 	_place_scatter(_group(parent, "PathProps"))
+	# Visual only: no collision, shadow or navigation geometry; draws after the props.
+	RootfallCanopy.add_crowns(_owner_root as Node3D, _trunk_tops)
 
 
 func _group(parent: Node3D, group_name: String) -> Node3D:
@@ -57,6 +61,13 @@ func _add(
 	_placed.append(
 		Vector3(position.x, position.z, _factory.footprint_radius(prop, scale_multiplier))
 	)
+	if prop.begins_with("trunk_giant"):
+		var height: float = (body.get_meta(&"size") as Vector3).y - sink
+		_trunk_tops.append(
+			Vector4(
+				position.x, height, position.z, _factory.footprint_radius(prop, scale_multiplier)
+			)
+		)
 
 
 ## Ring of colossal trunks with root arches between them, open at the fog gate.
