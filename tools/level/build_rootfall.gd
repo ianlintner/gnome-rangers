@@ -16,6 +16,8 @@ const ENCOUNTER_SPOT_SCENE: String = "res://levels/encounters/encounter_spot.tsc
 const GOBLIN_SCENE: String = "res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn"
 const GOBLIN_SPEAR_SCENE: String = "res://actors/enemies/goblin_spear/goblin_spear.tscn"
 const NAVMESH_PATH: String = "res://levels/rootfall_hollow/navmesh.res"
+const GROUND_MASK_PATH: String = "res://levels/rootfall_hollow/ground_mask.res"
+const FLOOR_SHADER_PATH: String = "res://fx/shaders/forest_floor.gdshader"
 const ENVIRONMENT_PATH: String = "res://fx/environment/forest_day.tres"
 const TEXTURES: String = "res://assets/textures/%s/%s_%s.jpg"
 
@@ -91,7 +93,6 @@ func _build_level() -> Node3D:
 	props.owner = level
 	RootfallProps.new(_factory).populate(props, level)
 	_add_arena_wall(level)
-	_add_decals(level)
 	_add_foliage(level)
 	_add_markers(level)
 	_add_encounters(level)
@@ -140,18 +141,25 @@ func _add_environment(level: Node3D) -> void:
 	)
 
 
-func _ground_material() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	var id: String = "forrest_ground_01"
-	material.albedo_texture = load(TEXTURES % [id, id, "Diffuse"]) as Texture2D
-	material.albedo_color = Color(0.8, 0.74, 0.62)
-	material.normal_enabled = true
-	material.normal_texture = load(TEXTURES % [id, id, "nor_gl"]) as Texture2D
-	material.roughness_texture = load(TEXTURES % [id, id, "Rough"]) as Texture2D
-	material.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-	material.uv1_triplanar = true
-	material.uv1_world_triplanar = true
-	material.uv1_scale = Vector3.ONE * 0.18
+func _ground_material() -> ShaderMaterial:
+	var mask_texture := ImageTexture.create_from_image(RootfallGroundMask.build_image())
+	if ResourceSaver.save(mask_texture, GROUND_MASK_PATH) != OK:
+		push_error("build_rootfall: failed to save %s" % GROUND_MASK_PATH)
+	var material := ShaderMaterial.new()
+	material.shader = load(FLOOR_SHADER_PATH) as Shader
+	var ground: String = "forrest_ground_01"
+	var litter: String = "leaves_forest_ground"
+	material.set_shader_parameter("ground_albedo", load(TEXTURES % [ground, ground, "Diffuse"]))
+	material.set_shader_parameter("ground_normal", load(TEXTURES % [ground, ground, "nor_gl"]))
+	material.set_shader_parameter("ground_rough", load(TEXTURES % [ground, ground, "Rough"]))
+	material.set_shader_parameter("litter_albedo", load(TEXTURES % [litter, litter, "Diffuse"]))
+	material.set_shader_parameter("litter_normal", load(TEXTURES % [litter, litter, "nor_gl"]))
+	material.set_shader_parameter("litter_rough", load(TEXTURES % [litter, litter, "Rough"]))
+	material.set_shader_parameter("blend_mask", load(GROUND_MASK_PATH))
+	var rect: Rect2 = RootfallLayout.GROUND_RECT
+	material.set_shader_parameter(
+		"mask_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+	)
 	return material
 
 
@@ -206,37 +214,6 @@ func _add_arena_wall(level: Node3D) -> void:
 		)
 		wall.add_child(shape)
 		shape.owner = level
-
-
-func _add_decals(level: Node3D) -> void:
-	var id: String = "leaves_forest_ground"
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var group := Node3D.new()
-	group.name = "LeafLitterDecals"
-	_attach(level, group)
-	var albedo := load(TEXTURES % [id, id, "Diffuse"]) as Texture2D
-	var normal := load(TEXTURES % [id, id, "nor_gl"]) as Texture2D
-	for i: int in range(RootfallLayout.PATH_XZ.size() - 1):
-		var start: Vector2 = RootfallLayout.PATH_XZ[i]
-		var finish: Vector2 = RootfallLayout.PATH_XZ[i + 1]
-		var steps: int = int(start.distance_to(finish) / 11.0)
-		for step: int in range(steps):
-			var at: Vector2 = start.lerp(finish, float(step) / float(maxi(steps, 1)))
-			at += Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-3.0, 3.0))
-			var decal := Decal.new()
-			decal.name = "Litter_%d_%d" % [i, step]
-			decal.size = Vector3(14.0, 4.0, 14.0)
-			decal.texture_albedo = albedo
-			decal.texture_normal = normal
-			decal.modulate = Color(0.75, 0.62, 0.45, 0.85)
-			decal.distance_fade_enabled = true
-			decal.distance_fade_begin = 45.0
-			decal.distance_fade_length = 15.0
-			group.add_child(decal)
-			decal.owner = level
-			decal.position = Vector3(at.x, 0.5, at.y)
-			decal.rotation.y = rng.randf_range(0.0, TAU)
 
 
 func _add_foliage(level: Node3D) -> void:
