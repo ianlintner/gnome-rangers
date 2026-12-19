@@ -26,7 +26,7 @@ func test_defaults_are_sane() -> void:
 	assert_almost_eq(settings.master_volume, 1.0, 0.001)
 	assert_almost_eq(settings.music_volume, 0.8, 0.001)
 	assert_almost_eq(settings.sfx_volume, 0.9, 0.001)
-	assert_eq(settings.quality_tier, 1)
+	assert_eq(settings.quality_tier, Settings.TIER_DEV, "new players start on Performance")
 	assert_false(settings.seen_tutorial)
 
 
@@ -76,7 +76,43 @@ func test_load_clamps_out_of_range_values() -> void:
 	assert_lte(loaded.music_volume, 1.0)
 	assert_gte(loaded.sfx_volume, 0.0)
 	assert_gte(loaded.quality_tier, 0)
-	assert_lte(loaded.quality_tier, 2)
+	assert_lte(loaded.quality_tier, 1)
+
+
+func _write_tier(value: Variant) -> void:
+	var config := ConfigFile.new()
+	if value != null:
+		config.set_value("video", "quality_tier", value)
+	else:
+		config.set_value("video", "fov", 75.0)
+	config.save(_path)
+
+
+func test_missing_video_key_defaults_to_performance() -> void:
+	_write_tier(null)
+	var loaded: Settings = Settings.new()
+	assert_true(loaded.load())
+	assert_eq(loaded.quality_tier, Settings.TIER_DEV)
+	assert_almost_eq(loaded.fov, 75.0, 0.001)
+
+
+func test_missing_cfg_defaults_to_performance() -> void:
+	var loaded: Settings = Settings.new()
+	assert_false(loaded.load(), "no file yet")
+	assert_eq(loaded.quality_tier, Settings.TIER_DEV)
+
+
+func test_saved_legacy_tiers_are_preserved_and_ultra_resolves_high() -> void:
+	var expected: Dictionary = {0: Settings.TIER_DEV, 1: Settings.TIER_HIGH, 2: Settings.TIER_HIGH}
+	for saved: int in expected:
+		_write_tier(saved)
+		var loaded: Settings = Settings.new()
+		loaded.load()
+		assert_eq(loaded.quality_tier, expected[saved], "saved %d" % saved)
+		assert_eq(
+			Settings.tier_label(saved),
+			"Performance" if expected[saved] == Settings.TIER_DEV else "Quality"
+		)
 
 
 func test_apply_sets_master_volume_bus() -> void:

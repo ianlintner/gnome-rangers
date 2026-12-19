@@ -93,6 +93,24 @@ harness: its `SHOTS` registry in `tools/capture/game_capture.gd` names every sho
 the GR-POLISH `approach_wide`, `arena_wide`, `cat_mounted_20m` and `slam_telegraph` baselines),
 and `--tier` pins HIGH by default (or `--tier dev`) instead of using the developer's settings.
 
+### Graphics mode (Settings → Graphics)
+
+New players, and any profile with no saved `[video] quality_tier`, start on **Performance**
+(the `DEV` tier: SDFGI/SSIL/SSAO off, shorter fog, no MSAA). **Quality** (the `HIGH` tier) is an
+opt-in toggle in Settings from the title or the pause menu and applies to the live level at once.
+Saved values keep their meaning: `0` = Performance, `1` = Quality, and the legacy `2` (the old
+unimplemented "ULTRA", which always rendered HIGH) resolves to Quality; no third mode is shown.
+Trade-off: Performance drops the heavier lighting and fog for frame time, Quality keeps the full
+look. Historical factor-1 720p Radeon 780M full fight, avg/p5 fps: HIGH 33.61/19.96, DEV
+168.14/116.41. These are not new measurements; this change selects the tier, it does not alter
+either budget. The capture and perf tools keep their own `--tier dev|high` pins and ignore the
+player's saved choice. Reproduce on a live (non-software) GPU only:
+
+```
+tools/capture/fight_perf.sh --tier dev --factor 1
+tools/capture/fight_perf.sh --tier high --factor 1
+```
+
 ### Testing
 
 `-gdir=res://tests` runs everything: unit tests (`tests/unit/`) and integration tests

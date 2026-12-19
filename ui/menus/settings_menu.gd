@@ -2,8 +2,6 @@ extends MenuScreen
 ## Settings screen. Buttons cycle values; changes are saved immediately through
 ## the shared [Settings] helper and applied to the Master/Music/SFX buses.
 
-const TIER_LABELS: Array[String] = ["DEV", "HIGH", "ULTRA"]
-
 var settings: Settings = Settings.new()
 
 
@@ -59,7 +57,11 @@ func _on_action_pressed(action: StringName) -> void:
 		&"sfx_volume":
 			settings.sfx_volume = _step(settings.sfx_volume, 0.0, 1.0, 0.1)
 		&"quality_tier":
-			settings.quality_tier = (settings.quality_tier + 1) % TIER_LABELS.size()
+			settings.quality_tier = (
+				Settings.TIER_HIGH
+				if Settings.normalize_tier(settings.quality_tier) == Settings.TIER_DEV
+				else Settings.TIER_DEV
+			)
 		_:
 			return
 	settings.save()
@@ -84,4 +86,4 @@ func _refresh_labels() -> void:
 	buttons()[4].text = "Master volume: %d%%" % int(settings.master_volume * 100.0)
 	buttons()[5].text = "Music volume: %d%%" % int(settings.music_volume * 100.0)
 	buttons()[6].text = "SFX volume: %d%%" % int(settings.sfx_volume * 100.0)
-	buttons()[7].text = "Quality: %s" % TIER_LABELS[clampi(settings.quality_tier, 0, 2)]
+	buttons()[7].text = "Graphics: %s" % Settings.tier_label(settings.quality_tier)
