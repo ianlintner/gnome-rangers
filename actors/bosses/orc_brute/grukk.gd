@@ -12,13 +12,14 @@ extends BossBase
 func _ready() -> void:
 	roar_started.connect(_on_roar_started)
 	super._ready()
+	# After the base class, so the defeat is already latched and announced.
+	health.died.connect(_spawn_death_vfx)
 
 
 func _on_roar_started() -> void:
-	if not roar_vfx_path.is_empty():
-		var packed := load(roar_vfx_path) as PackedScene
-		if packed != null:
-			add_child(packed.instantiate())
+	var wave: Node = _make_vfx(roar_vfx_path)
+	if wave != null:
+		add_child(wave)
 	if target == null:
 		return
 	var delta: Vector3 = target.global_position - global_position
@@ -28,3 +29,21 @@ func _on_roar_started() -> void:
 	var player_poise: PoiseComponent = target.get_node_or_null("Poise") as PoiseComponent
 	if player_poise != null:
 		player_poise.take_poise_damage(roar_poise_damage)
+
+
+## Parented beside Grukk, not to him, so the burst finishes on its own.
+func _spawn_death_vfx() -> void:
+	if get_parent() == null:
+		return
+	var burst := _make_vfx(death_vfx_path) as Node3D
+	if burst == null:
+		return
+	get_parent().add_child(burst)
+	burst.global_position = global_position
+
+
+func _make_vfx(path: String) -> Node:
+	if path.is_empty():
+		return null
+	var packed := load(path) as PackedScene
+	return packed.instantiate() if packed != null else null

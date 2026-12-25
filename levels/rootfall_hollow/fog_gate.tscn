@@ -1,13 +1,17 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://levels/rootfall_hollow/fog_gate.gd" id="1_gate"]
 [ext_resource type="PackedScene" path="res://actors/bosses/orc_brute/grukk.tscn" id="2_grukk"]
+[ext_resource type="Script" path="res://fx/fog_gate/fog_curtain.gd" id="3_curtain"]
 
 [sub_resource type="BoxShape3D" id="trigger_shape"]
 size = Vector3(13, 6, 3)
 
 [sub_resource type="BoxShape3D" id="seal_shape"]
 size = Vector3(14, 6, 1)
+
+[sub_resource type="QuadMesh" id="curtain_mesh"]
+size = Vector2(13, 8)
 
 [sub_resource type="FogMaterial" id="fog_material"]
 density = 0.12
@@ -30,6 +34,12 @@ shape = SubResource("trigger_shape")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
 size = Vector3(13, 8, 3)
 material = SubResource("fog_material")
+
+[node name="FogCurtain" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+cast_shadow = 0
+mesh = SubResource("curtain_mesh")
+script = ExtResource("3_curtain")
 
 [node name="BossSpawn" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -19)

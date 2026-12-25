@@ -296,3 +296,27 @@ func test_fog_gate_ignores_non_player_bodies() -> void:
 	gate._on_body_entered(scenery)
 	assert_signal_emit_count(EventBus, "boss_engaged", 0)
 	assert_false(gate.is_sealed(), "a stray body does not latch the gate")
+
+
+func test_forward_camp_in_glade_seven_becomes_the_respawn_point() -> void:
+	var level: Node3D = await _load_level()
+	var camp: Checkpoint = level.get_node_or_null("ForwardCheckpoint") as Checkpoint
+	assert_not_null(camp, "forward camp exists")
+	if camp == null:
+		return
+	var glade: Vector3 = RootfallLayout.path_point(RootfallLayout.GLADE_INDICES[2])
+	assert_lt(camp.global_position.distance_to(glade), RootfallLayout.GLADE_RADIUS, "in glade 7")
+	assert_lt(camp.global_position.distance_to(RootfallLayout.GATE_POS), 60.0, "short retry")
+	var map: RID = (level.get_node("NavigationRegion3D") as NavigationRegion3D).get_navigation_map()
+	NavigationServer3D.map_force_update(map)
+	var closest: Vector3 = NavigationServer3D.map_get_closest_point(map, camp.global_position)
+	assert_lt(closest.distance_to(camp.global_position), 0.5, "camp is on the navmesh")
+
+	camp.rest(null)
+	assert_eq(GameState.checkpoint, camp)
+	assert_eq(GameState.respawn_transform_for_player().origin, camp.global_position)
+
+	var first: Checkpoint = level.get_node("Checkpoint") as Checkpoint
+	assert_eq(first.global_position, RootfallLayout.CHECKPOINT_POS, "first camp untouched")
+	first.rest(null)
+	assert_eq(GameState.checkpoint, first)

@@ -36,6 +36,7 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	EventBus.player_died.connect(reset_arena)
 	GameState.run_reset.connect(reset_for_new_run)
+	EventBus.boss_defeated.connect(_hide_fog_wall)
 	_front = get_node_or_null(seal_front_path) as Node3D
 	_back = get_node_or_null(seal_back_path) as Node3D
 	_set_sealed(false)
@@ -51,6 +52,8 @@ func _exit_tree() -> void:
 		EventBus.player_died.disconnect(reset_arena)
 	if GameState.run_reset.is_connected(reset_for_new_run):
 		GameState.run_reset.disconnect(reset_for_new_run)
+	if EventBus.boss_defeated.is_connected(_hide_fog_wall):
+		EventBus.boss_defeated.disconnect(_hide_fog_wall)
 
 
 ## Instantiates `boss_scene` beside the gate (a sibling, so it belongs to the level) and
@@ -97,6 +100,22 @@ func _on_boss_defeated(_defeated: BossBase) -> void:
 	_set_sealed(false)
 
 
+func _hide_fog_wall(_defeated: BossBase) -> void:
+	_set_fog_wall_visible(false)
+
+
+func _set_fog_wall_visible(value: bool) -> void:
+	var wall: Node3D = get_node_or_null(^"FogWall") as Node3D
+	if wall != null:
+		wall.visible = value
+
+
+## Opacity of the visible mist curtain, 0 once the boss is beaten.
+func curtain_opacity() -> float:
+	var curtain: FogCurtain = get_node_or_null(^"FogCurtain") as FogCurtain
+	return curtain.opacity if curtain != null else 0.0
+
+
 ## True once the player has crossed the gate and the fight is on.
 func is_engaged() -> bool:
 	return _engaged
@@ -121,6 +140,7 @@ func _set_sealed(value: bool) -> void:
 
 
 func reset_for_new_run() -> void:
+	_set_fog_wall_visible(true)
 	if boss != null and is_instance_valid(boss):
 		boss.defeated = false
 	reset_arena()

@@ -242,10 +242,14 @@ func _add_foliage(level: Node3D) -> void:
 
 
 func _add_markers(level: Node3D) -> void:
-	var checkpoint := (load(CHECKPOINT_SCENE) as PackedScene).instantiate() as Node3D
-	checkpoint.name = "Checkpoint"
-	checkpoint.position = RootfallLayout.CHECKPOINT_POS
-	_attach(level, checkpoint)
+	for camp: Array in [
+		["Checkpoint", RootfallLayout.CHECKPOINT_POS],
+		["ForwardCheckpoint", RootfallLayout.FORWARD_CHECKPOINT_POS],
+	]:
+		var checkpoint := (load(CHECKPOINT_SCENE) as PackedScene).instantiate() as Node3D
+		checkpoint.name = camp[0]
+		checkpoint.position = camp[1]
+		_attach(level, checkpoint)
 	for entry: Array in [
 		["PlayerStart", RootfallLayout.PLAYER_START_POS],
 		["ArenaCenter", RootfallLayout.ARENA_CENTER],
