@@ -4,6 +4,9 @@ extends Node3D
 ## antler crest, a long hunting javelin and a mossy buckler. Parented under `Model`, in the
 ## rig's unscaled space (-Z forward).
 
+## Grip point; the javelin hangs off a pivot there so attack clips can swing it.
+const HAND := Vector3(1.27, 2.0, -0.3)
+
 var _rim: ShaderMaterial = null
 
 
@@ -27,16 +30,20 @@ func _build_antlers() -> void:
 
 
 func _build_javelin() -> void:
-	var hand := Vector3(1.27, 2.0, -0.3)
+	var arm := Node3D.new()
+	arm.name = "SpearArm"
+	arm.position = HAND
+	add_child(arm)
 	_add_branch(
-		hand + Vector3(0, -1.6, 0.2), hand + Vector3(0, 2.2, -0.25), 0.07, _material(Palette.BARK)
+		Vector3(0, -1.6, 0.2), Vector3(0, 2.2, -0.25), 0.07, _material(Palette.BARK), -1.0, arm
 	)
 	_add_branch(
-		hand + Vector3(0, 2.2, -0.25),
-		hand + Vector3(0, 2.75, -0.31),
+		Vector3(0, 2.2, -0.25),
+		Vector3(0, 2.75, -0.31),
 		0.14,
 		_material(Palette.IRON_EDGE),
-		0.0
+		0.0,
+		arm
 	)
 
 
@@ -65,7 +72,12 @@ func _build_buckler() -> void:
 
 ## A cylinder (or cone, with `tip_radius`) running from `from` to `to`.
 func _add_branch(
-	from: Vector3, to: Vector3, radius: float, material: Material, tip_radius: float = -1.0
+	from: Vector3,
+	to: Vector3,
+	radius: float,
+	material: Material,
+	tip_radius: float = -1.0,
+	parent: Node3D = self
 ) -> void:
 	var mesh := CylinderMesh.new()
 	mesh.bottom_radius = radius
@@ -78,7 +90,7 @@ func _add_branch(
 	instance.material_override = material
 	instance.position = (from + to) * 0.5
 	instance.quaternion = Quaternion(Vector3.UP, (to - from).normalized())
-	add_child(instance)
+	parent.add_child(instance)
 
 
 func _material(color: Color) -> StandardMaterial3D:

@@ -10,7 +10,7 @@ signal expired(javelin: Javelin)
 ## Layers a javelin collides with: `world` (1) and `hurtbox` (7).
 const HIT_MASK: int = (1 << 0) | (1 << 6)
 ## Ray retries after passing through hurtboxes of the thrower's own faction.
-const MAX_PASS_THROUGH: int = 4
+const MAX_PASS_THROUGH: int = 32
 const LIFETIME: float = 2.5
 const SHAFT_LENGTH: float = 1.6
 const TRAIL_LENGTH: float = 1.8
@@ -20,6 +20,10 @@ var active: bool = false
 var velocity: Vector3 = Vector3.ZERO
 
 var _time_left: float = 0.0
+## Flat distance still to fly before the javelin drops out.
+var _range_left: float = INF
+## Thrower-side point swept on the first tick, so a muzzle inside cover still hits it.
+var _breech: Vector3 = Vector3.INF
 
 @onready var hitbox: HitboxComponent = $Hitbox
 
@@ -36,10 +40,22 @@ func _physics_process(delta: float) -> void:
 		_expire()
 		return
 	var from: Vector3 = global_position
-	var to: Vector3 = from + velocity * delta
-	var hit: Dictionary = _cast(from, to)
+	var step: Vector3 = velocity * delta
+	var flat: float = Vector2(step.x, step.z).length()
+	var spent: bool = flat >= _range_left
+	if spent and flat > 0.0:
+		step *= _range_left / flat
+	_range_left -= flat
+	var hit: Dictionary = {}
+	if _breech != Vector3.INF:
+		hit = _cast(_breech, from)
+		_breech = Vector3.INF
 	if hit.is_empty():
-		global_position = to
+		hit = _cast(from, from + step)
+	if hit.is_empty():
+		global_position = from + step
+		if spent:
+			_expire()
 		return
 	global_position = hit["position"]
 	var hurtbox := hit["collider"] as HurtboxComponent
@@ -48,9 +64,16 @@ func _physics_process(delta: float) -> void:
 	_expire()
 
 
-## Throws the javelin from `origin` along `direction`, dealing `attack` damage.
+## Throws the javelin from `origin` along `direction`, dealing `attack` damage. It flies at
+## most `max_range` metres over the ground; `breech` is the thrower-side start of the sweep.
 func launch(
-	attack: AttackData, origin: Vector3, direction: Vector3, speed: float, shooter: Node
+	attack: AttackData,
+	origin: Vector3,
+	direction: Vector3,
+	speed: float,
+	shooter: Node,
+	max_range: float = INF,
+	breech: Vector3 = Vector3.INF
 ) -> void:
 	hitbox.damage_type = &"javelin"
 	hitbox.configure(attack, shooter, 0.0, false)
@@ -60,6 +83,8 @@ func launch(
 	velocity = direction.normalized() * speed
 	look_at(origin + velocity, Vector3.UP)
 	_time_left = LIFETIME
+	_range_left = max_range
+	_breech = breech
 	visible = true
 	active = true
 

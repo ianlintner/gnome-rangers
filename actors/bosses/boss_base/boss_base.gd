@@ -139,7 +139,7 @@ func _play_animation(clip: StringName) -> void:
 
 
 func _spawn_windup_vfx(move: BossMoveData) -> void:
-	if move.windup_vfx_path.is_empty():
+	if not ResourceLoader.exists(move.windup_vfx_path):
 		return
 	var packed := load(move.windup_vfx_path) as PackedScene
 	if packed == null:
@@ -272,6 +272,7 @@ func reset_boss() -> void:
 	engaged = false
 	target = null
 	current_move = null
+	velocity = Vector3.ZERO
 	speed_multiplier = 1.0
 	health.invulnerable = false
 	if lock_target != null:

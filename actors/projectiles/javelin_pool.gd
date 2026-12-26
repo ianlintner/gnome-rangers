@@ -24,11 +24,17 @@ func _ready() -> void:
 
 
 func launch(
-	attack: AttackData, origin: Vector3, direction: Vector3, speed: float, shooter: Node
+	attack: AttackData,
+	origin: Vector3,
+	direction: Vector3,
+	speed: float,
+	shooter: Node,
+	max_range: float = INF,
+	breech: Vector3 = Vector3.INF
 ) -> Javelin:
 	var javelin: Javelin = _idle.pop_back() if not _idle.is_empty() else _active.pop_front()
 	_active.append(javelin)
-	javelin.launch(attack, origin, direction, speed, shooter)
+	javelin.launch(attack, origin, direction, speed, shooter, max_range, breech)
 	return javelin
 
 

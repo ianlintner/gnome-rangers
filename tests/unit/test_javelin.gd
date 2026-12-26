@@ -78,6 +78,45 @@ func test_passes_friendly_hurtboxes_and_hits_the_player_side() -> void:
 	assert_eq(_pool.idle_count(), JavelinPool.POOL_SIZE)
 
 
+func test_a_crowd_of_friendlies_in_one_step_hides_nobody() -> void:
+	var friends: Array[HurtboxComponent] = []
+	for index: int in 6:
+		friends.append(_dummy(&"enemy", -1.0 - index))
+	var victim: HurtboxComponent = _dummy(&"player", -8.0)
+	await wait_physics_frames(2)
+	var javelin: Javelin = _pool.launch(THROW, ORIGIN, Vector3.FORWARD, 600.0, _thrower)
+	await wait_physics_frames(3)
+	assert_almost_eq(victim.health.current, 100.0 - THROW.damage, 0.01)
+	assert_almost_eq(friends[5].health.current, 100.0, 0.01)
+	assert_false(javelin.active)
+
+
+func test_a_muzzle_inside_cover_hits_the_cover() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 4.0, 1.0)
+	shape.shape = box
+	wall.add_child(shape)
+	wall.position = Vector3(0.0, ORIGIN.y, -1.2)
+	add_child_autofree(wall)
+	var victim: HurtboxComponent = _dummy(&"player", -4.0)
+	await wait_physics_frames(2)
+	var muzzle := Vector3(0.0, ORIGIN.y, -1.2)
+	_pool.launch(THROW, muzzle, Vector3.FORWARD, SPEED, _thrower, INF, ORIGIN)
+	await wait_physics_frames(30)
+	assert_almost_eq(victim.health.current, 100.0, 0.01)
+
+
+func test_stops_at_its_maximum_range() -> void:
+	var victim: HurtboxComponent = _dummy(&"player", -6.0)
+	await wait_physics_frames(2)
+	var javelin: Javelin = _pool.launch(THROW, ORIGIN, Vector3.FORWARD, SPEED, _thrower, 3.0)
+	await wait_physics_frames(30)
+	assert_false(javelin.active)
+	assert_almost_eq(victim.health.current, 100.0, 0.01)
+
+
 func _assert_real_actor_is_hit(scene: PackedScene) -> void:
 	var actor: Node3D = scene.instantiate() as Node3D
 	add_child_autofree(actor)

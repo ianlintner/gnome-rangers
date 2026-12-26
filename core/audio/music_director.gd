@@ -123,8 +123,10 @@ func _on_boss_engaged(boss: Node) -> void:
 func _select_stream(boss: Node) -> void:
 	var stream: AudioStream = _default_boss_stream
 	var arena_boss := boss as BossBase
-	if arena_boss != null and not arena_boss.music_stream_path.is_empty():
-		stream = load(arena_boss.music_stream_path) as AudioStream
+	if arena_boss != null and ResourceLoader.exists(arena_boss.music_stream_path):
+		var own := load(arena_boss.music_stream_path) as AudioStream
+		if own != null:
+			stream = own
 	if _boss.stream != stream:
 		_boss.stream = stream
 
