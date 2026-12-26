@@ -14,6 +14,8 @@ signal roar_started
 @export_range(0.0, 20.0, 0.1) var strafe_speed: float = 1.8
 @export_range(0.0, 20.0, 0.1) var approach_stop_distance: float = 2.6
 @export_range(0.0, 30.0, 0.1) var gravity: float = 12.0
+## Fight music; empty keeps the director's default boss loop.
+@export var music_stream_path: String = ""
 ## Node the boss hunts; assigned by the arena gate on engagement.
 var target: Node3D = null
 var engaged: bool = false
@@ -137,24 +139,35 @@ func _play_animation(clip: StringName) -> void:
 
 
 func _spawn_windup_vfx(move: BossMoveData) -> void:
-	if move.windup_vfx_path.is_empty():
+	if not ResourceLoader.exists(move.windup_vfx_path):
 		return
 	var packed := load(move.windup_vfx_path) as PackedScene
 	if packed == null:
 		return
 	var vfx: Node = packed.instantiate()
 	add_child(vfx)
-	if vfx is BossTelegraph:
-		# The decal reads the move data and places itself in world space.
-		(vfx as BossTelegraph).configure(self, move)
+	if vfx.has_method(&"configure"):
+		# Telegraphs read the move data and place themselves in world space.
+		vfx.call(&"configure", self, move)
 	elif vfx is Node3D:
 		(vfx as Node3D).position = Vector3(0, 0.1, -1.0)
+
+
+## Overridable: the move's hit window just opened (throws launch here).
+func _on_move_active(_move: BossMoveData) -> void:
+	pass
+
+
+## Overridable: horizontal velocity while attacking (lunges, backsteps).
+func attack_horizontal_velocity(_delta: float) -> Vector3:
+	return Vector3.ZERO
 
 
 ## Fires the move's follow-up (shockwave ring) from the feet when the main window opens.
 func _on_runner_phase_changed(phase: AttackRunner.Phase) -> void:
 	if phase != AttackRunner.Phase.ACTIVE or current_move == null:
 		return
+	_on_move_active(current_move)
 	var followup: AttackData = current_move.followup_attack
 	if followup == null or shockwave == null:
 		return
@@ -259,6 +272,7 @@ func reset_boss() -> void:
 	engaged = false
 	target = null
 	current_move = null
+	velocity = Vector3.ZERO
 	speed_multiplier = 1.0
 	health.invulnerable = false
 	if lock_target != null:

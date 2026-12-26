@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/bosses/briar_hunter/attacks/javelin_throw.tres" id="2_attack"]
+
+[resource]
+resource_name = "javelin_throw"
+script = ExtResource("1_move")
+id = &"javelin_throw"
+min_range = 6.0
+max_range = 28.0
+weight = 3.0
+cooldown = 2.6
+attack = ExtResource("2_attack")
+windup_animation = &"attack_throw"
+windup_vfx_path = "res://fx/telegraph/lane_telegraph.tscn"

@@ -110,7 +110,7 @@ func close_hit_window() -> void:
 func _open_window() -> void:
 	if phase != Phase.WINDUP:
 		return
-	if _hitbox != null:
+	if _hitbox != null and current.melee_hitbox:
 		_hitbox.set_active(true)
 	_set_phase(Phase.ACTIVE)
 

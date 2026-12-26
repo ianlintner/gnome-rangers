@@ -25,6 +25,7 @@ const PHASE2_GAIN_DB: float = 1.5
 var _ambient: AudioStreamPlayer = null
 var _ambient_db: float = -14.0
 var _boss: AudioStreamPlayer = null
+var _default_boss_stream: AudioStream = null
 var _active: bool = false
 var _fade: Tween = null
 var _phase_tween: Tween = null
@@ -36,7 +37,8 @@ func _ready() -> void:
 	_boss = AudioStreamPlayer.new()
 	_boss.name = "BossLoop"
 	_boss.bus = MUSIC_BUS
-	_boss.stream = load(BOSS_STREAM_PATH) as AudioStream
+	_default_boss_stream = load(BOSS_STREAM_PATH) as AudioStream
+	_boss.stream = _default_boss_stream
 	_boss.volume_db = SILENCE_DB
 	add_child(_boss)
 	EventBus.boss_engaged.connect(_on_boss_engaged)
@@ -91,7 +93,8 @@ func _find_ambient() -> AudioStreamPlayer:
 	return null
 
 
-func _on_boss_engaged(_boss_node: Node) -> void:
+func _on_boss_engaged(boss: Node) -> void:
+	_select_stream(boss)
 	var ambient: AudioStreamPlayer = _find_ambient()
 	if ambient != null:
 		# Re-engaging mid-fight must not capture the already-ducked level as the
@@ -114,6 +117,18 @@ func _on_boss_engaged(_boss_node: Node) -> void:
 		_fade.tween_property(
 			_ambient, "volume_db", maxf(_ambient_db - 60.0, SILENCE_DB), crossfade_seconds
 		)
+
+
+## A boss may name its own loop; anything else gets the default back.
+func _select_stream(boss: Node) -> void:
+	var stream: AudioStream = _default_boss_stream
+	var arena_boss := boss as BossBase
+	if arena_boss != null and ResourceLoader.exists(arena_boss.music_stream_path):
+		var own := load(arena_boss.music_stream_path) as AudioStream
+		if own != null:
+			stream = own
+	if _boss.stream != stream:
+		_boss.stream = stream
 
 
 func _on_boss_phase_changed(_boss_node: Node, phase: int) -> void:

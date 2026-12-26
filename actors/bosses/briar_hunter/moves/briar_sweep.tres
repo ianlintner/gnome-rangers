@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/bosses/briar_hunter/attacks/briar_sweep.tres" id="2_attack"]
+
+[resource]
+resource_name = "briar_sweep"
+script = ExtResource("1_move")
+id = &"briar_sweep"
+min_range = 0.0
+max_range = 3.5
+weight = 2.5
+cooldown = 2.4
+attack = ExtResource("2_attack")
+windup_animation = &"attack_sweep"

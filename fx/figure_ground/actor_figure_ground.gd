@@ -9,7 +9,7 @@ extends Node
 ## restores the untouched originals exactly. One additive next pass per surface reuses
 ## `fx/shaders/rim_light.gdshader`; no extra rendering pass or light is added per prop.
 
-enum Role { RANGER, SKIRMISHER, SPEAR, GRUKK }
+enum Role { RANGER, SKIRMISHER, SPEAR, GRUKK, HUNTER }
 
 const RIM_SHADER: Shader = preload("res://fx/shaders/rim_light.gdshader")
 
@@ -47,6 +47,15 @@ const PROFILES: Dictionary = {
 		"rim_color": Color(0.80, 0.90, 0.94),
 		"rim_strength": 0.5,
 		"rim_power": 2.8,
+		"rim_floor": 0.55,
+	},
+	# Warm grazing rim over a deep twilight tint, so Skarn never reads as Grukk.
+	Role.HUNTER:
+	{
+		"tint": Color(0.74, 0.72, 0.90),
+		"rim_color": Palette.BLANKET_OCHRE,
+		"rim_strength": 0.6,
+		"rim_power": 2.4,
 		"rim_floor": 0.55,
 	},
 }

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="AttackData" format=3]
+
+[ext_resource type="Script" path="res://core/data/attack_data.gd" id="1_attack"]
+
+[resource]
+resource_name = "Backstep Vault"
+script = ExtResource("1_attack")
+damage = 0.0
+poise_damage = 0.0
+windup = 0.25
+active = 0.45
+recovery = 0.35
+animation_name = &"attack_vault"
+melee_hitbox = false

@@ -13,8 +13,9 @@ func enter(_previous: StringName = &"") -> void:
 		state_machine.transition_to(&"Idle")
 
 
-func physics_update(_delta: float) -> void:
+func physics_update(delta: float) -> void:
 	if boss == null:
 		return
-	boss.velocity.x = 0.0
-	boss.velocity.z = 0.0
+	var velocity: Vector3 = boss.attack_horizontal_velocity(delta)
+	boss.velocity.x = velocity.x
+	boss.velocity.z = velocity.z

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/bosses/briar_hunter/attacks/javelin_volley.tres" id="2_attack"]
+
+[resource]
+resource_name = "javelin_volley"
+script = ExtResource("1_move")
+id = &"javelin_volley"
+min_range = 7.5
+max_range = 30.0
+weight = 3.2
+cooldown = 4.5
+attack = ExtResource("2_attack")
+windup_animation = &"attack_volley"
+min_phase = 2
+windup_vfx_path = "res://fx/telegraph/lane_telegraph.tscn"
