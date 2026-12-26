@@ -260,7 +260,7 @@ func _on_boss_engaged(boss: Node) -> void:
 
 
 func _on_boss_health_changed(boss: Node, current: float, maximum: float) -> void:
-	if boss == _boss:
+	if is_instance_valid(_boss) and boss == _boss:
 		_boss_fill.value = 100.0 * current / maxf(maximum, 0.0001)
 
 
