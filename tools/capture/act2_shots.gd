@@ -84,7 +84,7 @@ func skarn_javelin_volley() -> void:
 	var released := func() -> bool: return boss.javelins.active_javelins().size() == 3
 	if not await _until(released, "the volley"):
 		return
-	await _frames(5)
+	await _frames(14)  # clear of his body; the held lanes stay
 	_report(boss)
 	_freeze()
 
