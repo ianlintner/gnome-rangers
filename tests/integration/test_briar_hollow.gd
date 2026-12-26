@@ -43,6 +43,7 @@ func test_landmarks_spawn_and_layout() -> void:
 		"VanguardEncounter",
 		"FogGate",
 		"ArenaWall",
+		"Boundary",
 		"AmbientLoop",
 	]:
 		assert_not_null(_level.get_node_or_null(landmark), landmark)
@@ -85,6 +86,39 @@ func test_inner_arena_has_no_snags() -> void:
 	query.collision_mask = 1
 	var hits: Array[Dictionary] = _level.get_world_3d().direct_space_state.intersect_shape(query)
 	assert_eq(hits.size(), 0, str(hits))
+
+
+## The ground is a finite box, so every edge needs a wall the player cannot walk through.
+func test_every_map_edge_is_walled() -> void:
+	var player: Player = _level.get_node("Player") as Player
+	var rect: Rect2 = BriarLayout.GROUND_RECT
+	var centre: Vector2 = rect.get_center()
+	var edges: Dictionary = {
+		Vector3.LEFT: Vector3(rect.position.x + 3.0, 0.1, centre.y),
+		Vector3.RIGHT: Vector3(rect.end.x - 3.0, 0.1, centre.y),
+		Vector3.FORWARD: Vector3(centre.x, 0.1, rect.position.y + 3.0),
+		Vector3.BACK: Vector3(centre.x, 0.1, rect.end.y - 3.0),
+	}
+	for direction: Vector3 in edges:
+		var from := Transform3D(Basis.IDENTITY, edges[direction])
+		assert_true(player.test_move(from, direction * 6.0), "open edge %s" % direction)
+
+
+func test_generator_reports_resources_it_cannot_save() -> void:
+	var builder: Node = (load("res://tools/level/build_briar_hollow.gd") as GDScript).new() as Node
+	builder.mask_path = "res://missing_dir/ground_mask.res"
+	builder.navmesh_path = "res://missing_dir/navmesh.res"
+	assert_null(builder._ground_material())
+	var level := Node3D.new()
+	var region := NavigationRegion3D.new()
+	region.name = "NavigationRegion3D"
+	level.add_child(region)
+	add_child_autofree(level)
+	assert_false(builder._bake_briar_navigation(level))
+	assert_push_error("failed to save res://missing_dir/ground_mask.res")
+	assert_push_error("failed to save res://missing_dir/navmesh.res")
+	assert_engine_error_count(2, "ResourceSaver rejects both paths")
+	builder.free()
 
 
 func test_vanguard_clears_and_resets_on_a_new_run() -> void:

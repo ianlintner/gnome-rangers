@@ -220,6 +220,8 @@ func continue_game() -> void:
 	if not GameState.has_resume_point():
 		return
 	if _level == null:
+		# The reloaded level is a fresh world, so its boss must be winnable again.
+		GameState.reset_run()
 		_load_level()
 		var player: Player = _find_player()
 		if player != null:

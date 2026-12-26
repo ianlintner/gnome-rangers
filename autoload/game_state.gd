@@ -31,12 +31,15 @@ var run_active: bool = false
 var current_act: int = 1
 
 var _boss_defeated: bool = false
+# A rested camp may sit on an identity transform, so the transform alone cannot say.
+var _has_respawn: bool = false
 
 
 ## Records `checkpoint` as the active respawn point and copies its transform.
 func set_checkpoint(checkpoint_node: Node, transform: Transform3D) -> void:
 	checkpoint = checkpoint_node
 	respawn_transform = transform
+	_has_respawn = true
 	checkpoint_set.emit(checkpoint_node)
 
 
@@ -44,7 +47,7 @@ func set_checkpoint(checkpoint_node: Node, transform: Transform3D) -> void:
 func respawn_transform_for_player() -> Transform3D:
 	if checkpoint != null and is_instance_valid(checkpoint) and checkpoint is Node3D:
 		return (checkpoint as Node3D).global_transform
-	return respawn_transform if respawn_transform != Transform3D.IDENTITY else spawn_transform
+	return respawn_transform if _has_respawn else spawn_transform
 
 
 ## Drops the level-owned checkpoint node while keeping its transform, so a
@@ -73,6 +76,7 @@ func begin_act(act: int) -> void:
 	checkpoint = null
 	respawn_transform = Transform3D.IDENTITY
 	spawn_transform = Transform3D.IDENTITY
+	_has_respawn = false
 	reset_run()
 
 
@@ -96,4 +100,5 @@ func clear() -> void:
 	reset_token = 0
 	current_act = 1
 	_boss_defeated = false
+	_has_respawn = false
 	run_active = false
