@@ -47,7 +47,7 @@ var _ghost_target: float = 1.0
 var _ghost_timer: float = 0.0
 var _stamina_ratio: float = 1.0
 var _mount_ratio: float = 1.0
-var _boss_ratio: float = 1.0
+var _boss: Node = null
 var _lock_target: Node = null
 var _aiming: bool = false
 var _draw_ratio: float = 0.0
@@ -90,6 +90,7 @@ func _events() -> Array:
 		[EventBus, &"mount_mounted", &"_on_mount_mounted"],
 		[EventBus, &"mount_dismounted", &"_on_mount_dismounted"],
 		[EventBus, &"boss_engaged", &"_on_boss_engaged"],
+		[EventBus, &"boss_health_changed", &"_on_boss_health_changed"],
 		[EventBus, &"boss_defeated", &"_on_boss_defeated"],
 		[EventBus, &"game_won", &"_on_boss_defeated"],
 		[EventBus, &"lock_on_changed", &"_on_lock_on_changed"],
@@ -251,17 +252,24 @@ func _on_mount_dismounted() -> void:
 
 
 func _on_boss_engaged(boss: Node) -> void:
+	_boss = boss
 	_boss_root.visible = true
 	_boss_name.text = boss.name.to_upper() if boss != null else ""
-	_boss_fill.value = 100.0
-	_boss_ratio = 1.0
+	var health := boss.get_node_or_null("Health") as HealthComponent if boss != null else null
+	_boss_fill.value = 100.0 * health.current / maxf(health.max_health, 0.0001) if health else 100.0
 
 
-func _on_boss_defeated(_boss: Node = null) -> void:
-	_boss_root.visible = false
+func _on_boss_health_changed(boss: Node, current: float, maximum: float) -> void:
+	if boss == _boss:
+		_boss_fill.value = 100.0 * current / maxf(maximum, 0.0001)
+
+
+func _on_boss_defeated(_defeated: Node = null) -> void:
+	_on_boss_reset()
 
 
 func _on_boss_reset() -> void:
+	_boss = null
 	_boss_root.visible = false
 
 

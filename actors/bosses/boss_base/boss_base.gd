@@ -52,6 +52,7 @@ func _ready() -> void:
 	hitbox.hit_landed.connect(_on_hit_landed)
 	poise.poise_broken.connect(_on_staggered_changed)
 	poise.changed.connect(_on_poise_changed)
+	health.changed.connect(_on_health_changed)
 	health.died.connect(_on_died)
 	_connect_resets()
 	state_machine.transition_to(&"Idle")
@@ -60,6 +61,11 @@ func _ready() -> void:
 ## True for bosses that own the HUD's boss bar; mobs override this.
 func _is_arena_boss() -> bool:
 	return true
+
+
+func _on_health_changed(current: float, maximum: float) -> void:
+	if engaged and _is_arena_boss():
+		EventBus.boss_health_changed.emit(self, current, maximum)
 
 
 func _on_poise_changed(current: float, maximum: float) -> void:
