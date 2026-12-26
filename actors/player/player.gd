@@ -52,6 +52,7 @@ var _interaction_target: Interactable = null
 @onready var stamina: StaminaComponent = $Stamina
 @onready var health: HealthComponent = $Health
 @onready var poise: PoiseComponent = $Poise
+@onready var flask: FlaskComponent = $Flask
 @onready var melee: AttackRunner = $AttackRunner
 @onready var bow: BowComponent = $Bow
 @onready var hurtbox: HurtboxComponent = $Hurtbox
@@ -85,6 +86,7 @@ func _ready() -> void:
 	state_machine.state_changed.connect(_on_state_changed)
 	state_machine.transition_to(&"Idle")
 	EventBus.player_respawned.connect(revive)
+	EventBus.player_flask_changed.emit(flask.charges, FlaskComponent.MAX_CHARGES)
 
 
 ## Brings a dead player back to the idle state. Health/stamina pools are refilled
@@ -196,6 +198,8 @@ func restore_vitals() -> void:
 	health.reset()
 	stamina.reset()
 	poise.reset()
+	flask.cancel_sip()
+	EventBus.player_flask_changed.emit(flask.charges, FlaskComponent.MAX_CHARGES)
 
 
 ## The enabled [Interactable] (checkpoint, ...) whose area the player stands in, or null.
@@ -267,6 +271,7 @@ func end_ride() -> void:
 func knock_off(direction: Vector3) -> void:
 	if mount == null or health.is_dead():
 		return
+	flask.cancel_sip()  # a hit on the cat throws the rider without damaging them
 	knock_off_direction = direction
 	state_machine.transition_to(&"KnockedOff")
 

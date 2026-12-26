@@ -133,6 +133,19 @@ def checkpoint_chime(t: float, length: float, rng: random.Random, white: float) 
     return out * envelope(t, length, 0.001, 0.8)
 
 
+def flask_sip(t: float, length: float, rng: random.Random, white: float) -> float:
+    """Cork pop, then three rising liquid gulps."""
+    pop = white * math.exp(-t * 90.0) * 0.5
+    out = pop
+    for start, freq in ((0.07, 260.0), (0.21, 320.0), (0.35, 390.0)):
+        if t >= start:
+            dt = t - start
+            phase = 2 * math.pi * (freq * dt + 900.0 * dt * dt)
+            out += math.sin(phase) * min(1.0, dt / 0.01) * math.exp(-dt * 24.0) * 0.8
+            out += white * math.exp(-dt * 40.0) * 0.1
+    return out * envelope(t, length, 0.002, 0.8)
+
+
 CUES: dict[str, tuple[float, int, Cue]] = {
     "swing": (0.28, 11, swing),
     "flesh_hit": (0.22, 12, flesh_hit),
@@ -147,6 +160,7 @@ CUES: dict[str, tuple[float, int, Cue]] = {
     "ui_back": (0.16, 21, ui_back),
     "mount_settle": (0.34, 22, mount_settle),
     "checkpoint_chime": (0.90, 23, checkpoint_chime),
+    "flask_sip": (0.55, 24, flask_sip),
 }
 
 

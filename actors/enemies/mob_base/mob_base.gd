@@ -34,6 +34,10 @@ func _on_died() -> void:
 	collision_layer = 0
 
 
+func _is_arena_boss() -> bool:
+	return false
+
+
 func _announce_defeat() -> void:
 	# EventBus.actor_died already fired from HealthComponent; no boss/win signal.
 	pass

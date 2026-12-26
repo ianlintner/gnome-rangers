@@ -46,6 +46,7 @@ All files below are original work synthesised locally by the checked-in stdlib s
 | `audio/sfx/ui_back.wav` | `tools/audio/make_sfx.py` (seed 21) | Descending blip. |
 | `audio/sfx/mount_settle.wav` | `tools/audio/make_sfx.py` (seed 22) | Leather thump/creak + two buckle clinks, played on `mount_mounted`. |
 | `audio/sfx/checkpoint_chime.wav` | `tools/audio/make_sfx.py` (seed 23) | Soft ascending C5-E5-G5 chime, played on `checkpoint_rested`. |
+| `audio/sfx/flask_sip.wav` | `tools/audio/make_sfx.py` (seed 24) | Cork pop + three rising gulps, played on `flask_used`. |
 
 Regenerate with `python3 tools/audio/make_sfx.py` (stdlib only, deterministic). SHA-256 of the
 two cues: `mount_settle.wav` `3ffb5b1df217eb510eb86e79bb0e0be4c003b48cde9cf35d0ebd7680ec99e5e0`,

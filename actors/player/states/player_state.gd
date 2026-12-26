@@ -6,9 +6,16 @@ extends State
 @onready var player: Player = owner as Player
 
 
+## Starts an Acorn Flask sip when `heal` is pressed.
+func try_heal() -> bool:
+	if not InputSwallow.just_pressed(&"heal"):
+		return false
+	return player.flask.try_sip()
+
+
 ## Starts a dodge when the action was pressed and stamina pays for it.
 func try_dodge() -> bool:
-	if not InputSwallow.just_pressed(&"dodge"):
+	if player.flask.is_sipping() or not InputSwallow.just_pressed(&"dodge"):
 		return false
 	if not player.stamina.try_spend(player.stats.dodge_stamina_cost):
 		return false
@@ -43,6 +50,8 @@ func try_aim() -> bool:
 
 ## Every combat entry point, in priority order: aim, heavy, light.
 func try_combat() -> bool:
+	if player.flask.is_sipping():
+		return false
 	return try_aim() or try_attack_heavy() or try_attack_light()
 
 
@@ -74,6 +83,8 @@ func try_interact() -> bool:
 
 ## Interact-style inputs available on foot: mount first, then call, then other interactables.
 func try_mount_actions() -> bool:
+	if player.flask.is_sipping():
+		return false
 	return try_mount() or try_call_mount() or try_interact()
 
 
@@ -87,7 +98,8 @@ func try_fall() -> bool:
 ## True when sprint is held, there is input and stamina is available.
 func wants_sprint() -> bool:
 	return (
-		Input.is_action_pressed(&"sprint")
+		not player.flask.is_sipping()
+		and Input.is_action_pressed(&"sprint")
 		and player.has_move_input()
 		and not player.stamina.is_winded()
 		and player.stamina.current > 0.0

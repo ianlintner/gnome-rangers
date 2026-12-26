@@ -1,4 +1,4 @@
-[gd_scene load_steps=34 format=3]
+[gd_scene load_steps=35 format=3]
 
 [ext_resource type="Script" path="res://actors/player/player.gd" id="1_player"]
 [ext_resource type="Resource" path="res://actors/player/player_stats.tres" id="2_stats"]
@@ -33,6 +33,7 @@
 [ext_resource type="PackedScene" uid="uid://jg8wf4elxxsa" path="res://assets/characters/gnome_ranger/gnome_ranger.glb" id="25_model"]
 [ext_resource type="Script" path="res://actors/player/player_animator.gd" id="26_animator"]
 [ext_resource type="Script" path="res://fx/figure_ground/actor_figure_ground.gd" id="99_figure"]
+[ext_resource type="Script" path="res://core/components/flask_component.gd" id="27_flask"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
 radius = 0.3
@@ -67,6 +68,9 @@ script = ExtResource("13_health")
 
 [node name="Poise" type="Node" parent="."]
 script = ExtResource("14_poise")
+
+[node name="Flask" type="Node" parent="."]
+script = ExtResource("27_flask")
 
 [node name="Hitbox" type="Area3D" parent="."]
 script = ExtResource("15_hitbox")

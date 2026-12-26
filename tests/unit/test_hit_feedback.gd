@@ -85,6 +85,19 @@ func test_cpu_emitter_is_configured_from_gpu() -> void:
 	assert_eq(cpu.process_mode, Node.PROCESS_MODE_ALWAYS, "particles run during normal play")
 
 
+func test_poise_break_spawns_a_ring_that_frees_itself() -> void:
+	var actor := Node3D.new()
+	add_child_autofree(actor)
+	actor.global_position = Vector3(2.0, 0.0, 3.0)
+	var before: int = _feedback.get_child_count()
+	EventBus.poise_broken.emit(actor)
+	assert_eq(_feedback.get_child_count(), before + 1)
+	var ring: StaggerRing = _feedback.get_child(before) as StaggerRing
+	assert_eq(ring.global_position, Vector3(2.0, HitFeedback.CHEST_HEIGHT, 3.0))
+	await wait_seconds(StaggerRing.LIFETIME + 0.3)
+	assert_eq(_feedback.get_child_count(), before)
+
+
 func _hit(target: Node, amount: float) -> DamageInfo:
 	var info: DamageInfo = DamageInfo.new()
 	info.target = target

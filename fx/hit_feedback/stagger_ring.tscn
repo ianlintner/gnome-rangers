@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://fx/hit_feedback/stagger_ring.gd" id="1_ring"]
+
+[sub_resource type="TorusMesh" id="torus"]
+inner_radius = 0.62
+outer_radius = 0.74
+
+[node name="StaggerRing" type="Node3D"]
+script = ExtResource("1_ring")
+
+[node name="Ring" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("torus")
+
+[node name="Flash" type="OmniLight3D" parent="."]
+omni_range = 4.0

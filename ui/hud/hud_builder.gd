@@ -31,6 +31,10 @@ static func text_backing_style() -> StyleBoxFlat:
 	return style
 
 
+static func add_flask_counter(parent: Node) -> void:
+	parent.add_child(FlaskCounter.new())
+
+
 ## A row holding a fixed-width caption (named "Label") ahead of a bar.
 static func bar_row(parent: Node, row_name: String, caption: String) -> HBoxContainer:
 	var row := HBoxContainer.new()

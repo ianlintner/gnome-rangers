@@ -8,6 +8,7 @@ func physics_update(delta: float) -> void:
 	player.update_facing(Vector3.ZERO, delta)
 	if try_fall() or try_dodge() or try_mount_actions() or try_combat():
 		return
+	try_heal()
 	if wants_sprint():
 		state_machine.transition_to(&"Sprint")
 	elif player.has_move_input():

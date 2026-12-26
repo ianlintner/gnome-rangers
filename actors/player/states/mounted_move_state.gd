@@ -9,5 +9,7 @@ func physics_update(_delta: float) -> void:
 	drive_cat(false)
 	if try_dismount() or try_mounted_aim():
 		return
+	if cat != null and cat.state_machine.current_state_name == &"Ridden":
+		try_heal()
 	if wants_sprint():
 		state_machine.transition_to(&"MountedSprint")

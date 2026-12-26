@@ -49,9 +49,20 @@ func _ready() -> void:
 	runner.phase_changed.connect(_on_runner_phase_changed)
 	hitbox.hit_landed.connect(_on_hit_landed)
 	poise.poise_broken.connect(_on_staggered_changed)
+	poise.changed.connect(_on_poise_changed)
 	health.died.connect(_on_died)
 	_connect_resets()
 	state_machine.transition_to(&"Idle")
+
+
+## True for bosses that own the HUD's boss bar; mobs override this.
+func _is_arena_boss() -> bool:
+	return true
+
+
+func _on_poise_changed(current: float, maximum: float) -> void:
+	if engaged and _is_arena_boss():
+		EventBus.boss_poise_changed.emit(self, current, maximum)
 
 
 ## Bosses announce a win; subclasses (mobs) override this to keep the run state alone.
