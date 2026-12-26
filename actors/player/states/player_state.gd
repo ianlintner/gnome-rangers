@@ -8,7 +8,7 @@ extends State
 
 ## Starts a dodge when the action was pressed and stamina pays for it.
 func try_dodge() -> bool:
-	if not Input.is_action_just_pressed(&"dodge"):
+	if not InputSwallow.just_pressed(&"dodge"):
 		return false
 	if not player.stamina.try_spend(player.stats.dodge_stamina_cost):
 		return false
@@ -17,7 +17,7 @@ func try_dodge() -> bool:
 
 ## Starts the first light attack when pressed and stamina pays for it.
 func try_attack_light() -> bool:
-	if not Input.is_action_just_pressed(&"attack_light") or player.moveset.light_chain.is_empty():
+	if not InputSwallow.just_pressed(&"attack_light") or player.moveset.light_chain.is_empty():
 		return false
 	var first: AttackData = player.moveset.light_chain[0]
 	if not player.melee.start(first, player, player.stamina):
@@ -27,7 +27,7 @@ func try_attack_light() -> bool:
 
 ## Enters the heavy attack's charge when pressed and stamina could pay for it.
 func try_attack_heavy() -> bool:
-	if not Input.is_action_just_pressed(&"attack_heavy"):
+	if not InputSwallow.just_pressed(&"attack_heavy"):
 		return false
 	if not player.melee.can_start(player.moveset.heavy, player.stamina):
 		return false
@@ -48,7 +48,7 @@ func try_combat() -> bool:
 
 ## Mounts the nearest cat in range when `interact` is pressed (through its Interactable).
 func try_mount() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	var cat: CatMount = player.find_mount()
 	if cat == null or not cat.can_be_mounted_by(player):
@@ -58,7 +58,7 @@ func try_mount() -> bool:
 
 ## Whistles the cat over when `call_mount` is pressed.
 func try_call_mount() -> bool:
-	if not Input.is_action_just_pressed(&"call_mount"):
+	if not InputSwallow.just_pressed(&"call_mount"):
 		return false
 	var cat: CatMount = player.find_mount()
 	return cat != null and cat.call_to(player)
@@ -66,7 +66,7 @@ func try_call_mount() -> bool:
 
 ## Uses the interactable the player stands in (rests at a checkpoint) on `interact`.
 func try_interact() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	var target: Interactable = player.find_interactable()
 	return target != null and target.interact(player)

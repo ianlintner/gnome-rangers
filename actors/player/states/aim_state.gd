@@ -30,7 +30,7 @@ func physics_update(delta: float) -> void:
 		state_machine.transition_to(&"Idle")
 		return
 	if player.bow.drawing:
-		if Input.is_action_just_pressed(&"fire"):
+		if InputSwallow.just_pressed(&"fire"):
 			player.fire_bow()
 	else:
 		player.bow.begin_draw()  # refused until the nock time has passed

@@ -110,8 +110,8 @@ func test_visible_card_dismisses_and_swallows_confirm() -> void:
 
 
 func test_dismissal_does_not_also_rest_or_dodge() -> void:
-	# Polled gameplay states read Input.is_action_just_pressed; swallowing the event
-	# alone would not stop them, so the card must release the actions it consumed.
+	# Polled gameplay states read InputSwallow.just_pressed on the next physics tick; consuming
+	# the event alone would not stop them, so the card must void the presses it consumed.
 	var cases: Array[Dictionary] = [
 		{"key": KEY_E, "also": &"interact"},
 		{"key": KEY_SPACE, "also": &"dodge"},
@@ -129,8 +129,18 @@ func test_dismissal_does_not_also_rest_or_dodge() -> void:
 		card._unhandled_input(event)
 		assert_true(card.is_queued_for_deletion(), "key %d dismisses" % entry["key"])
 		assert_false(Input.is_action_pressed(also), "dismissing must not also %s" % also)
-		assert_false(Input.is_action_just_pressed(also), "%s not just-pressed" % also)
+		# The tick on which a player state would see the press.
+		await get_tree().physics_frame
+		assert_false(InputSwallow.just_pressed(also), "%s not just-pressed" % also)
 		Input.action_release(also)
+
+
+func test_a_press_nothing_swallowed_is_still_just_pressed() -> void:
+	await get_tree().physics_frame
+	Input.action_press(&"dodge")
+	await get_tree().physics_frame
+	assert_true(InputSwallow.just_pressed(&"dodge"))
+	Input.action_release(&"dodge")
 
 
 func test_dismissal_leaves_builtin_ui_actions_alone() -> void:
