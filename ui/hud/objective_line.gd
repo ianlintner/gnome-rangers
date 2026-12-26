@@ -1,14 +1,15 @@
 class_name ObjectiveLine
 extends Label
 
-## Top-right objective. A single line of state: it is up unless Grukk is beaten,
-## and `GameState.reset_run()` puts it back for a new run.
+## Top-right objective. A single line of state: it is up unless the act's boss is
+## beaten, and `GameState.reset_run()` puts it back for a new run.
 
 const OBJECTIVE := "Defeat Grukk the Ironjaw"
+const ACT_TWO_OBJECTIVE := "Hunt Skarn the Briar-Hunter"
 
 
 func _ready() -> void:
-	text = OBJECTIVE
+	_refresh_text()
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_theme_font_size_override("font_size", 16)
 	add_theme_color_override("font_color", Palette.RIM_LIGHT)
@@ -37,4 +38,9 @@ func _on_boss_defeated(_boss: Node) -> void:
 
 
 func _on_run_reset() -> void:
+	_refresh_text()
 	visible = true
+
+
+func _refresh_text() -> void:
+	text = ACT_TWO_OBJECTIVE if GameState.current_act >= 2 else OBJECTIVE

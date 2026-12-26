@@ -27,13 +27,19 @@ var reset_token: int = 0
 ## True from `reset_run` until `clear`; gating Continue needs a run to resume.
 var run_active: bool = false
 
+## Which act the run is in: 1 Rootfall Hollow, 2 Briar Hollow.
+var current_act: int = 1
+
 var _boss_defeated: bool = false
+# A rested camp may sit on an identity transform, so the transform alone cannot say.
+var _has_respawn: bool = false
 
 
 ## Records `checkpoint` as the active respawn point and copies its transform.
 func set_checkpoint(checkpoint_node: Node, transform: Transform3D) -> void:
 	checkpoint = checkpoint_node
 	respawn_transform = transform
+	_has_respawn = true
 	checkpoint_set.emit(checkpoint_node)
 
 
@@ -41,7 +47,7 @@ func set_checkpoint(checkpoint_node: Node, transform: Transform3D) -> void:
 func respawn_transform_for_player() -> Transform3D:
 	if checkpoint != null and is_instance_valid(checkpoint) and checkpoint is Node3D:
 		return (checkpoint as Node3D).global_transform
-	return respawn_transform if respawn_transform != Transform3D.IDENTITY else spawn_transform
+	return respawn_transform if _has_respawn else spawn_transform
 
 
 ## Drops the level-owned checkpoint node while keeping its transform, so a
@@ -63,6 +69,17 @@ func reset_run() -> void:
 	run_reset.emit()
 
 
+## Starts `act` from its own starting camp: the previous level's checkpoint and
+## transforms are dropped, then the world resets.
+func begin_act(act: int) -> void:
+	current_act = maxi(act, 1)
+	checkpoint = null
+	respawn_transform = Transform3D.IDENTITY
+	spawn_transform = Transform3D.IDENTITY
+	_has_respawn = false
+	reset_run()
+
+
 ## Marks the run as won. The victory screen listens for `EventBus.game_won`.
 func mark_won() -> void:
 	if _boss_defeated:
@@ -81,5 +98,7 @@ func clear() -> void:
 	respawn_transform = Transform3D.IDENTITY
 	spawn_transform = Transform3D.IDENTITY
 	reset_token = 0
+	current_act = 1
 	_boss_defeated = false
+	_has_respawn = false
 	run_active = false

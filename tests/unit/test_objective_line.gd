@@ -30,3 +30,18 @@ func test_objective_line_returns_after_run_reset() -> void:
 
 	GameState.reset_run()
 	assert_true(_line.is_objective_visible())
+
+
+func after_all() -> void:
+	GameState.clear()
+
+
+func test_objective_text_follows_the_act_on_run_reset() -> void:
+	GameState.clear()
+	_line = LINE.instantiate() as ObjectiveLine
+	add_child(_line)
+	GameState.begin_act(2)
+	assert_eq(_line.objective_text(), "Hunt Skarn the Briar-Hunter")
+	GameState.clear()
+	GameState.begin_act(1)
+	assert_eq(_line.objective_text(), "Defeat Grukk the Ironjaw")
