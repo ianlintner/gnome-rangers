@@ -31,6 +31,8 @@ const SHOTS: Dictionary = {
 	&"on_foot_explore": &"_shot_on_foot_explore",
 	&"mounted_gallop_gnome": &"_shot_mounted_gallop_gnome",
 	&"fog_gate_prompt": &"_shot_readability",
+	&"boss_bar_full": &"_shot_readability",
+	&"boss_bar_damaged": &"_shot_readability",
 	&"boss_phase2_hit_sparks": &"_shot_boss_phase2_hit_sparks",
 	&"death_world_behind": &"_shot_death_world_behind",
 	&"victory": &"_shot_victory",

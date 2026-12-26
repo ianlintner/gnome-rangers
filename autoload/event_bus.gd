@@ -85,6 +85,9 @@ signal boss_engaged(boss: Node)
 ## Emitted when the boss's phase changes (1-based).
 signal boss_phase_changed(boss: Node, phase: int)
 
+## Emitted when an engaged arena boss's health changes (damage, heal or reset).
+signal boss_health_changed(boss: Node, current: float, maximum: float)
+
 ## Emitted when an engaged arena boss's accumulated poise damage changes.
 signal boss_poise_changed(actor: Node, current: float, maximum: float)
 
