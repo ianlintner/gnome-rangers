@@ -88,3 +88,50 @@ All fall inside the targets (on foot 90-300 s, mounted 60-240 s); idle deaths ar
 140.9 s. Reproduce with
 `BOT_SEED=<seed> godot --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests/integration -gselect=test_bot_fight -gexit`
 and read the `FIGHT_METRICS` lines (explicit seeds skip the default-seed range gates).
+
+# Skarn balance (Act II)
+
+Headless `BriarBot` fights from `tests/integration/test_skarn_fight.gd`, measured from
+`boss_engaged` in game seconds. Targets: on foot 90-240 s, mounted 60-200 s, idle death under
+40 s, checked on every seed. No `.tres` value was changed.
+
+| Seed | On foot win (s) | On foot phase 2 (s) | Mounted win (s) | Mounted phase 2 (s) | Flask uses (foot / mounted) | Idle death (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 101 | 102.2 | 54.2 | 73.0 | 30.0 | 0 / 0 | 21.5 |
+| 202 | 102.4 | 53.8 | 83.0 | 39.4 | 0 / 0 | 39.7 |
+| 303 | 100.9 | 53.3 | 72.0 | 35.3 | 0 / 0 | 22.9 |
+| 404 | 98.5 | 51.6 | 69.7 | 33.1 | 0 / 0 | 21.5 |
+| 505 | 108.8 | 54.0 | 87.9 | 32.6 | 0 / 0 | 29.0 |
+
+No run died while fighting, and every mounted run punished at least one volley recovery with a
+pounce. In the saddle the bot rides for 1 s after each arrow. The bot never drops below 45 % HP
+in these fights, so it never sips; `test_bot_sips_the_flask_below_45_percent` covers that branch
+separately.
+
+Reproduce one seed with:
+
+```
+BOT_SEED=202 godot --headless -s addons/gut/gut_cmdln.gd -gconfig= \
+  -gtest=res://tests/integration/test_skarn_fight.gd -gexit
+```
+
+## Briar Hollow DEV performance
+
+Measured on 2026-12-26 on a Windows PC with an NVIDIA GeForce RTX 3080, with Ian's approval to use
+that machine: Godot 4.7.2, live Vulkan, 1280x720, DEV tier, real time, vsync off, seed 101. The
+bot won after 175.7 s. The run predates the seeding of the vanguard brains. Full log: `docs/perf/briar_fight_dev.txt`.
+
+| Fight | Machine | avg fps | p5 fps | min fps | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| Skarn (Act II) | RTX 3080 | 785.6 | **585.1** | 11.3 | victory |
+| Grukk (Act I), for comparison | RTX 3080 | 852.4 | 612.8 | 30.8 | stopped at the 300 s limit, boss at 101 HP |
+| Grukk (Act I), earlier baseline | Radeon 780M | 168.1 | 116.4 | 33.0 | full fight |
+
+The 55 fps target was written for the Radeon 780M, which was not available for this run. Skarn's
+p5 is 4.5 % below Grukk's on the same card, which puts it at about 111 fps on the 780M. That is an
+estimate from the two Grukk runs, not a measurement.
+
+The lowest value is one 88 ms frame. It was not investigated.
+
+Reproduce with `tools/capture/fight_perf.sh --act 2 --tier dev --factor 1`. The run fails on a
+software renderer, a lost or unfinished fight, or a log that cannot be written.

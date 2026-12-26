@@ -1,6 +1,5 @@
 extends Node
-## Real-game capture driver: boots `res://main.tscn` in a fixed 1280x720 SubViewport (so output
-## is independent of the window manager) and saves one PNG per requested shot.
+## Real-game capture driver: one PNG per shot of `res://main.tscn` in a 1280x720 SubViewport.
 ## Run as a scene (not `-s`) so autoloads exist; needs a real display, never `--headless`.
 ## Use `tools/capture/game.sh [--shots a,b,...] [--out DIR] [--tier high|dev]`; the tier is
 ## pinned explicitly (HIGH by default) so a capture never depends on the developer's settings.
@@ -49,6 +48,13 @@ const SHOTS: Dictionary = {
 	# GR-ENCOUNTERS visual evidence; framing lives in EncounterShots.
 	&"approach_encounter_1": &"_shot_approach_encounter_1",
 	&"approach_encounter_2": &"_shot_approach_encounter_2",
+	# GR-ACT2 proof shots; framing lives in Act2Shots.
+	&"fog_gate_curtain": &"_shot_act2",
+	&"glade7_checkpoint": &"_shot_act2",
+	&"flask_heal_hud": &"_shot_act2",
+	&"briar_approach_dusk": &"_shot_act2",
+	&"skarn_javelin_volley": &"_shot_act2",
+	&"skarn_phase2_lunge": &"_shot_act2",
 }
 
 var _out_dir: String = DEFAULT_OUT
@@ -90,7 +96,6 @@ func _ready() -> void:
 	if _requested.is_empty():
 		for key: StringName in SHOTS.keys():
 			_requested.append(key)
-	# Expand only a leading '~': literal tildes elsewhere in a path are meaningful.
 	if _out_dir.begins_with("~"):
 		_out_dir = OS.get_environment("HOME") + _out_dir.substr(1)
 	DirAccess.make_dir_recursive_absolute(_out_dir)
@@ -121,7 +126,8 @@ func _run() -> void:
 		await _boot()
 		await call(SHOTS[shot_name] as StringName)
 		BotClock.restore()
-		await _write(shot_name)
+		if not _failed:
+			await _write(shot_name)
 		get_tree().paused = false
 		_game.free()
 		_game = null
@@ -383,3 +389,7 @@ func _shot_approach_encounter_1() -> void:
 
 func _shot_approach_encounter_2() -> void:
 	await _encounters.approach_encounter_2()
+
+
+func _shot_act2() -> void:
+	await Act2Shots.new(self).run(_shot_name)
