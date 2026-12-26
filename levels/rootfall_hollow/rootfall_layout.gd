@@ -8,6 +8,8 @@ extends RefCounted
 ## Where the Mushroom Ring checkpoint sits. The player starts beside it.
 const CHECKPOINT_POS := Vector3(0.0, 0.0, 0.0)
 const PLAYER_START_POS := Vector3(0.0, 0.0, 3.0)
+## Second ring, on the path edge of glade 7: a boss retry starts about 55 m from the gate.
+const FORWARD_CHECKPOINT_POS := Vector3(-7.5, 0.0, -229.0)
 ## Where the cat waits at the start: on the path centreline a short whistle away.
 const MOUNT_START_POS := Vector3(3.0, 0.0, -14.0)
 

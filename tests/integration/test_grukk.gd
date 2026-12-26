@@ -30,6 +30,10 @@ func before_each() -> void:
 
 func after_each() -> void:
 	GameState.clear()
+	# Lethal hits leave a death burst beside Grukk; do not let it leak into the next test.
+	for child: Node in get_children():
+		if child is DeathBurst:
+			child.free()
 
 
 func _hit(zone: String, amount: float, damage_type: StringName = &"melee") -> void:
@@ -167,3 +171,35 @@ func test_roar_ignores_health_and_poise_damage() -> void:
 	assert_almost_eq(_boss.health.current, before, 0.01)
 	assert_false(_boss.poise.staggered, "the roar cannot be interrupted by poise damage")
 	assert_eq(_boss.state_machine.current_state_name, &"PhaseTransition")
+
+
+func _find_vfx(parent: Node, script: Script) -> Node3D:
+	for child: Node in parent.get_children():
+		if child.get_script() == script and not child.is_queued_for_deletion():
+			return child as Node3D
+	return null
+
+
+func test_phase_two_roar_spawns_a_wave_that_frees_itself() -> void:
+	_boss.engage(_player)
+	_hit("Body", 310.0)
+	var wave: Node3D = _find_vfx(_boss, RoarWave)
+	assert_not_null(wave, "roar wave rides on Grukk")
+	if wave == null:
+		return
+	await wait_seconds(RoarWave.LIFETIME + 0.3)
+	assert_false(is_instance_valid(wave), "roar wave auto-frees")
+
+
+func test_death_spawns_a_burst_beside_grukk_that_frees_itself() -> void:
+	_boss.global_position = Vector3(4.0, 0.0, -7.0)
+	_boss.engage(_player)
+	_hit("Body", 1000.0)
+	var burst: Node3D = _find_vfx(self, DeathBurst)
+	assert_not_null(burst, "death burst is a sibling of Grukk")
+	if burst == null:
+		return
+	assert_almost_eq(burst.global_position, _boss.global_position, Vector3.ONE * 0.01)
+	assert_null(_find_vfx(_boss, DeathBurst), "not parented to the corpse")
+	await wait_seconds(DeathBurst.LIFETIME + 0.3)
+	assert_false(is_instance_valid(burst), "death burst auto-frees")

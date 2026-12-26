@@ -103,6 +103,8 @@ phases = [ExtResource("3_phase2")]
 walk_speed = 2.6
 strafe_speed = 1.8
 approach_stop_distance = 2.6
+roar_vfx_path = "res://fx/boss_vfx/roar_wave.tscn"
+death_vfx_path = "res://fx/boss_vfx/death_burst.tscn"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)

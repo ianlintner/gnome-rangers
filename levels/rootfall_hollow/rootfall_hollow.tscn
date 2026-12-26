@@ -49,7 +49,7 @@ sky_material = SubResource("sky_mat")
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
-ambient_light_color = Color(0.2, 0.25, 0.18, 1)
+ambient_light_color = Color(0.18, 0.25, 0.22, 1)
 ambient_light_energy = 0.6
 tonemap_mode = 4
 ssao_enabled = true
@@ -65,12 +65,12 @@ glow_intensity = 0.4
 glow_strength = 0.8
 glow_bloom = 0.05
 fog_enabled = true
-fog_light_color = Color(0.7843, 0.8078, 0.7216, 1)
+fog_light_color = Color(0.74, 0.8, 0.76, 1)
 fog_light_energy = 0.6
 fog_density = 0.0005
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.009
-volumetric_fog_albedo = Color(0.62, 0.66, 0.52, 1)
+volumetric_fog_albedo = Color(0.58, 0.65, 0.58, 1)
 volumetric_fog_emission_energy = 0.0
 volumetric_fog_gi_inject = 0.5
 volumetric_fog_anisotropy = 0.82
@@ -2024,6 +2024,10 @@ visibility_end = 38.0
 wind = false
 
 [node name="Checkpoint" type="Node3D" parent="." unique_id=1945901776 instance=ExtResource("24_d3ssi")]
+script = ExtResource("25_n454s")
+
+[node name="ForwardCheckpoint" type="Node3D" parent="." unique_id=1113492031 instance=ExtResource("24_d3ssi")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, -229)
 script = ExtResource("25_n454s")
 
 [node name="PlayerStart" type="Marker3D" parent="." unique_id=383481633]
