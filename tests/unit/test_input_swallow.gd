@@ -27,14 +27,14 @@ func test_pad_y_dismissal_does_not_also_start_a_heavy_attack() -> void:
 	(_add_card() as ControlsCard).dismissed.connect(
 		func(card: ControlsCard) -> void: dismissals.append(card)
 	)
-	await _send(_pad_y(true))
+	await _send(_pad(JOY_BUTTON_Y, true))
 	assert_eq(dismissals.size(), 1, "Y dismisses")
 	assert_ne(player.state_machine.current_state_name, &"AttackHeavy")
-	await _send(_pad_y(false))
+	await _send(_pad(JOY_BUTTON_Y, false))
 	# Control: with the card gone the very next press of the same button does attack.
-	await _send(_pad_y(true))
+	await _send(_pad(JOY_BUTTON_Y, true))
 	assert_eq(player.state_machine.current_state_name, &"AttackHeavy")
-	await _send(_pad_y(false))
+	await _send(_pad(JOY_BUTTON_Y, false))
 
 
 func test_key_repeat_of_the_dismissing_press_stays_swallowed() -> void:
@@ -48,6 +48,14 @@ func test_key_repeat_of_the_dismissing_press_stays_swallowed() -> void:
 		assert_false(InputSwallow.just_pressed(&"interact"), "repeat %d" % i)
 		assert_false(Input.is_action_pressed(&"interact"), "repeat %d not held" % i)
 	await _send(_key(KEY_E, false))
+
+
+func test_another_binding_does_not_re_enable_repeats_of_the_dismissing_press() -> void:
+	await _assert_overlap_keeps_repeats_swallowed(KEY_E, JOY_BUTTON_A, &"interact")
+
+
+func test_another_binding_does_not_re_enable_dodge_repeats() -> void:
+	await _assert_overlap_keeps_repeats_swallowed(KEY_SPACE, JOY_BUTTON_B, &"dodge")
 
 
 func test_a_new_press_before_the_next_tick_is_not_swallowed() -> void:
@@ -87,6 +95,37 @@ func test_gameplay_never_polls_just_pressed_past_the_swallow_filter() -> void:
 	assert_eq(offenders, [] as Array[String])
 
 
+## Dismiss with `code` and keep it held, then press and release `button`, bound to the same
+## action. The pad press is its own press; the held key's repeats stay consumed throughout.
+func _assert_overlap_keeps_repeats_swallowed(
+	code: Key, button: JoyButton, action: StringName
+) -> void:
+	_add_card()
+	await _send(_key(code, true))
+	await get_tree().physics_frame
+	Input.parse_input_event(_pad(button, true))
+	Input.flush_buffered_events()
+	await get_tree().physics_frame
+	assert_true(InputSwallow.just_pressed(action), "pad press passes")
+	await _send(_key(code, true, true))
+	assert_true(Input.is_action_pressed(action), "repeat does not drop the held pad press")
+	await _send(_pad(button, false))
+	for i: int in 2:
+		await get_tree().physics_frame
+		Input.parse_input_event(_key(code, true, true))
+		Input.flush_buffered_events()
+		await get_tree().physics_frame
+		assert_false(InputSwallow.just_pressed(action), "repeat %d" % i)
+		assert_false(Input.is_action_pressed(action), "repeat %d not held" % i)
+	await _send(_key(code, false))
+	await get_tree().physics_frame
+	Input.parse_input_event(_key(code, true))
+	Input.flush_buffered_events()
+	await get_tree().physics_frame
+	assert_true(InputSwallow.just_pressed(action), "next press of the key passes")
+	await _send(_key(code, false))
+
+
 func _add_card() -> Control:
 	var card: Control = CARD.instantiate() as Control
 	add_child_autofree(card)
@@ -110,8 +149,8 @@ func _key(code: Key, pressed: bool, echo: bool = false) -> InputEventKey:
 	return event
 
 
-func _pad_y(pressed: bool) -> InputEventJoypadButton:
+func _pad(button: JoyButton, pressed: bool) -> InputEventJoypadButton:
 	var event := InputEventJoypadButton.new()
-	event.button_index = JOY_BUTTON_Y
+	event.button_index = button
 	event.pressed = pressed
 	return event
