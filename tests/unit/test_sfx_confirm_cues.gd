@@ -4,11 +4,13 @@ extends GutTest
 const SFX_DIR: String = "res://assets/audio/sfx/"
 const SETTLE: StringName = &"mount_settle"
 const CHIME: StringName = &"checkpoint_chime"
+const SIP: StringName = &"flask_sip"
 const HASHES: Dictionary = {
 	"armour_hit": "c63cf9b0c70c390db82a31692fa7ea0ea225cdf978fb2ce7b527687c17f2b7fb",
 	"arrow_impact": "71e4a7545496d66e3700f708c01168a69577e415ff87271c2ecb93e2a0a8885f",
 	"arrow_loose": "1ea54bda7c78d04b000d6f644f00517f1c1437cc45cc3063736a1ea6a25a5a25",
 	"checkpoint_chime": "dc468d8944b2bf4df7cff41d2e183f3716943b927d0f2bfc283f11bcd66c1d70",
+	"flask_sip": "ec30a445eadf34a2bbce353f92b3fd52a918b2ef9df423c840e0b5f42cd0dc52",
 	"flesh_hit": "d4d925fcd5af578d3b23a68038e18393dd8295949a99a12310dfd04eee2427bb",
 	"grukk_roar": "a0f4086b02149242f8d6397c6caf5e59918a0e9582a138161651188a23e295cf",
 	"grukk_slam": "03d0f994894827416cfde3ae17cbd514fd9d8a4f5d9734d29e2ca801684bc702",
@@ -61,7 +63,7 @@ func _peak(cue: StringName) -> float:
 
 
 func test_bank_players_use_sfx_bus() -> void:
-	for cue: StringName in [SETTLE, CHIME]:
+	for cue: StringName in [SETTLE, CHIME, SIP]:
 		var player: AudioStreamPlayer = _player(cue)
 		assert_not_null(player, "%s player exists" % cue)
 		assert_eq(player.bus, &"SFX")
@@ -78,6 +80,13 @@ func test_rested_plays_only_chime() -> void:
 	EventBus.checkpoint_rested.emit(null)
 	assert_true(_player(CHIME).playing)
 	assert_false(_player(SETTLE).playing)
+
+
+func test_flask_used_plays_only_the_sip() -> void:
+	EventBus.flask_used.emit(null)
+	assert_true(_player(SIP).playing)
+	assert_false(_player(SETTLE).playing)
+	assert_false(_player(CHIME).playing)
 
 
 func test_whistle_and_pounce_do_not_trigger_confirm_cues() -> void:
@@ -103,7 +112,7 @@ func test_single_listener_survives_reset_and_repeat() -> void:
 
 func test_new_cues_are_short_nonsilent_and_below_minus_one_dbfs() -> void:
 	var limit: float = db_to_linear(-1.0)
-	for cue: StringName in [SETTLE, CHIME]:
+	for cue: StringName in [SETTLE, CHIME, SIP]:
 		var stream: AudioStreamWAV = load(SFX_DIR + "%s.wav" % cue) as AudioStreamWAV
 		assert_not_null(stream)
 		assert_lt(stream.get_length(), 1.0, "%s is a one-shot" % cue)

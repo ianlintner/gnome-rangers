@@ -148,3 +148,67 @@ func test_bar_labels_and_boss_name_are_16_px_with_4_5_contrast() -> void:
 		assert_gte(label.get_theme_font_size(&"font_size"), 16, label.name)
 		var ratio: float = ContrastMath.ratio(label.get_theme_color(&"font_color"), backing)
 		assert_gte(ratio, 4.5, "%s contrast %.2f" % [label.name, ratio])
+
+
+func test_flask_counter_shows_charges_and_live_glyph() -> void:
+	var label: Label = _hud.get_node("FlaskCounter/Label") as Label
+	assert_eq(label.text, "FLASK 3/3 [R]")
+	EventBus.player_flask_changed.emit(1, 3)
+	assert_eq(label.text, "FLASK 1/3 [R]")
+	assert_gte(label.get_theme_font_size(&"font_size"), 16)
+	var backing: Color = ContrastMath.worst_case_backing(HudBuilder.text_backing_style().bg_color)
+	assert_gte(ContrastMath.ratio(label.get_theme_color(&"font_color"), backing), 4.5)
+
+
+func test_boss_poise_bar_tracks_only_the_active_boss() -> void:
+	var bar: BossPoiseBar = _hud.find_child("BossPoiseBar", true, false) as BossPoiseBar
+	var boss := Node3D.new()
+	var other := Node3D.new()
+	add_child_autofree(boss)
+	add_child_autofree(other)
+	EventBus.boss_engaged.emit(boss)
+	assert_eq(bar.value, 0.0)
+	EventBus.boss_poise_changed.emit(boss, 25.0, 50.0)
+	assert_almost_eq(bar.value, 50.0, 0.01)
+	EventBus.boss_poise_changed.emit(other, 45.0, 50.0)
+	assert_almost_eq(bar.value, 50.0, 0.01, "other actors are ignored")
+
+
+func test_only_arena_bosses_publish_poise() -> void:
+	var grukk: BossBase = (
+		(load("res://actors/bosses/orc_brute/grukk.tscn") as PackedScene).instantiate()
+	)
+	var mob: MobBase = (
+		(load("res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn") as PackedScene)
+		. instantiate()
+	)
+	add_child_autofree(grukk)
+	add_child_autofree(mob)
+	watch_signals(EventBus)
+	grukk.poise.take_poise_damage(5.0)
+	assert_signal_not_emitted(EventBus, "boss_poise_changed", "not before engaging")
+	grukk.engaged = true
+	mob.engaged = true
+	mob.poise.take_poise_damage(5.0)
+	assert_signal_not_emitted(EventBus, "boss_poise_changed", "mobs never publish")
+	grukk.poise.take_poise_damage(5.0)
+	assert_signal_emit_count(EventBus, "boss_poise_changed", 1)
+
+
+func test_boss_poise_bar_forgets_its_boss_on_defeat_death_and_reset() -> void:
+	var bar := BossPoiseBar.new()
+	add_child_autofree(bar)
+	var boss: Node = autofree(Node.new())
+	var endings: Array[Callable] = [
+		func() -> void: EventBus.boss_defeated.emit(boss),
+		func() -> void: EventBus.player_died.emit(),
+		func() -> void: GameState.run_reset.emit(),
+	]
+	for ending: Callable in endings:
+		EventBus.boss_engaged.emit(boss)
+		EventBus.boss_poise_changed.emit(boss, 25.0, 50.0)
+		assert_eq(bar.value, 50.0)
+		ending.call()
+		assert_eq(bar.value, 0.0)
+		EventBus.boss_poise_changed.emit(boss, 25.0, 50.0)
+		assert_eq(bar.value, 0.0, "stale boss ignored")

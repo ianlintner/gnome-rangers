@@ -24,6 +24,7 @@ const REQUIRED_ACTIONS: Array[StringName] = [
 	&"interact",
 	&"call_mount",
 	&"pause",
+	&"heal",
 ]
 
 var _path: String = ""
@@ -56,6 +57,8 @@ func test_glyphs_are_derived_from_input_map() -> void:
 	assert_eq(ControlsCard.glyphs_for_actions([&"call_mount"], true), "D-DOWN")
 	assert_eq(ControlsCard.glyphs_for_actions([&"attack_light"], true), "X")
 	assert_eq(ControlsCard.glyphs_for_actions([&"pause"], false), "Escape")
+	assert_eq(ControlsCard.glyphs_for_actions([&"heal"], false), "R")
+	assert_eq(ControlsCard.glyphs_for_actions([&"heal"], true), "D-UP")
 
 
 func test_dismiss_persists_seen_tutorial_and_emits_once() -> void:
@@ -181,7 +184,7 @@ func test_card_text_is_at_least_16_px_with_4_5_contrast_on_its_backing() -> void
 	var labels: Array[Label] = []
 	for node: Node in card.find_children("*", "Label", true, false):
 		labels.append(node as Label)
-	assert_gt(labels.size(), 30, "title, hint, headers and 12 rows are all labels")
+	assert_gt(labels.size(), 30, "title, hint, headers and 13 rows are all labels")
 	for label: Label in labels:
 		assert_gte(label.get_theme_font_size(&"font_size"), 16, "%s is >= 16 px" % label.text)
 		var ratio: float = ContrastMath.ratio(label.get_theme_color(&"font_color"), backing)

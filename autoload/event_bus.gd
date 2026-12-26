@@ -37,6 +37,12 @@ signal ui_sound(action: StringName)
 ## Emitted when the mount's own health changes, for the small HUD bar.
 signal mount_health_changed(current: float, maximum: float)
 
+## Emitted when the Acorn Flask's charge count changes (and once when the player spawns).
+signal player_flask_changed(charges: int, max_charges: int)
+
+## Emitted when `actor` starts a flask sip.
+signal flask_used(actor: Node)
+
 # --- Combat -----------------------------------------------------------------
 
 ## Emitted by a hurtbox when it takes damage. `amount` is post-mitigation.
@@ -78,6 +84,9 @@ signal boss_engaged(boss: Node)
 
 ## Emitted when the boss's phase changes (1-based).
 signal boss_phase_changed(boss: Node, phase: int)
+
+## Emitted when an engaged arena boss's accumulated poise damage changes.
+signal boss_poise_changed(actor: Node, current: float, maximum: float)
 
 ## Emitted when a boss starts a ground slam, for the heavy impact SFX.
 signal boss_slam(boss: Node)

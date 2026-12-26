@@ -15,13 +15,15 @@ func drive_cat(gallop: bool, aiming: bool = false) -> void:
 
 ## Leaves the saddle when `interact` is pressed.
 func try_dismount() -> bool:
-	if not InputSwallow.just_pressed(&"interact"):
+	if player.flask.is_sipping() or not InputSwallow.just_pressed(&"interact"):
 		return false
 	return state_machine.transition_to(&"Dismounting")
 
 
 ## Raises the bow from the saddle while `aim` is held and the rider is not winded.
 func try_mounted_aim() -> bool:
+	if player.flask.is_sipping():
+		return false
 	if not Input.is_action_pressed(&"aim") or player.stamina.is_winded():
 		return false
 	return state_machine.transition_to(&"MountedAim")
@@ -29,7 +31,7 @@ func try_mounted_aim() -> bool:
 
 ## Asks the cat to pounce at the lock-on target when the heavy-attack button is pressed.
 func try_pounce() -> bool:
-	if not InputSwallow.just_pressed(&"attack_heavy"):
+	if player.flask.is_sipping() or not InputSwallow.just_pressed(&"attack_heavy"):
 		return false
 	return cat.request_pounce(player.lock_selector.current_target)
 

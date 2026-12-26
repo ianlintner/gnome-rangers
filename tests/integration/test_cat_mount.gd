@@ -209,6 +209,23 @@ func test_pounce_applies_poise_damage_and_respects_its_cooldown() -> void:
 	assert_eq(_cat.pounce_cooldown_left, 0.0, "cooldown elapsed")
 
 
+func test_sipping_refuses_a_pounce_that_would_otherwise_start() -> void:
+	await _setup(Vector3(1.2, 0, 0))
+	await _mount_up()
+	await _spawn_dummy(_player.global_position + Vector3(0, 0, -16))
+	EventBus.lock_on_changed.emit(null)
+	await _tap(&"lock_on")
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	await wait_seconds(1.2)
+	assert_eq(_player.state_machine.current_state_name, &"MountedSprint")
+	assert_true(_cat.can_pounce(_dummy), "precondition: a pounce is available")
+	_player.health.take_damage(10.0)
+	assert_true(_player.flask.try_sip())
+	await _tap(&"attack_heavy")
+	assert_eq(_cat.state_machine.current_state_name, &"Gallop")
+
+
 func test_pounce_needs_a_gallop_and_a_target_in_range() -> void:
 	await _setup(Vector3(1.2, 0, 0))
 	await _mount_up()

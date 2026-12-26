@@ -60,6 +60,7 @@ func _ready() -> void:
 	_build_markers()
 	add_child(PROMPT_PANEL.instantiate())
 	add_child(OBJECTIVE_LINE.instantiate())
+	HudBuilder.add_flask_counter(self)
 	_connect_signals()
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_on_resized)
@@ -170,8 +171,8 @@ func _build_boss_bar() -> void:
 	_boss_root = PanelContainer.new()
 	_boss_root.name = "Boss"
 	_boss_root.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_boss_root.position = Vector2(-BOSS_WIDTH * 0.5, -96.0)
-	_boss_root.custom_minimum_size = Vector2(BOSS_WIDTH, 52.0)
+	_boss_root.position = Vector2(-BOSS_WIDTH * 0.5, -104.0)
+	_boss_root.custom_minimum_size = Vector2(BOSS_WIDTH, 62.0)
 	_boss_root.add_theme_stylebox_override(&"panel", HudBuilder.text_backing_style())
 	add_child(_boss_root)
 	_boss_root.visible = false
@@ -188,6 +189,7 @@ func _build_boss_bar() -> void:
 	_boss_fill = HudBuilder.bar(
 		inner, "BossHealth", Palette.HEALTH, BOSS_WIDTH - 2 * BORDER, BAR_HEIGHT
 	)
+	inner.add_child(BossPoiseBar.new())
 
 
 func _build_markers() -> void:

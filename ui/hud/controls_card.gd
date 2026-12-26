@@ -27,6 +27,7 @@ const GROUPS: Array = [
 	{"label": "Whistle for cat", "actions": [&"call_mount"]},
 	{"label": "Mount / dismount", "actions": [&"interact"]},
 	{"label": "Pause", "actions": [&"pause"]},
+	{"label": "Drink flask", "actions": [&"heal"]},
 ]
 
 ## Text sizes at the 1280x720 design size; nothing the player must read is below 16.
@@ -235,7 +236,7 @@ func layout_as_hud_overlay() -> void:
 	offset_left = 24.0
 	offset_top = 112.0
 	offset_right = 570.0
-	offset_bottom = 546.0
+	offset_bottom = 556.0
 
 
 ## Places the card as the right-hand page of a MenuScreen.

@@ -134,7 +134,7 @@ func test_hud_prompt_boss_and_overlay_card_do_not_overlap() -> void:
 	var hint: Label = card.get_node("Rows/DismissHint") as Label
 	assert_true(
 		card_rect.encloses(glyphs.get_global_rect()),
-		"12 rows and header fit in card: %s / %s" % [glyphs.get_global_rect(), card_rect]
+		"13 rows and header fit in card: %s / %s" % [glyphs.get_global_rect(), card_rect]
 	)
 	assert_true(
 		card_rect.encloses(hint.get_global_rect()),
@@ -167,6 +167,48 @@ func test_overlay_card_leaves_bars_prompt_and_reticle_clear_at_720p_and_1080p() 
 		assert_false(card_rect.intersects(reticle), "card leaves the reticle visible at %s" % size)
 		assert_true(hud.reticle_root().visible, "reticle visible")
 		assert_false(prompt.intersects(reticle), "prompt clears the reticle at %s" % size)
+		hud.free()
+	_host.size = Vector2i(int(SIZE.x), int(SIZE.y))
+
+
+func test_flask_counter_and_boss_poise_bar_fit_at_720p_and_1080p() -> void:
+	for size: Vector2 in [SIZE, Vector2(1920.0, 1080.0)]:
+		_host.size = Vector2i(int(size.x), int(size.y))
+		var hud: Hud = HUD.instantiate() as Hud
+		_host.add_child(hud)
+		EventBus.boss_engaged.emit(null)
+		EventBus.mount_mounted.emit()
+		EventBus.aim_changed.emit(true)
+		var card: ControlsCard = CARD.instantiate() as ControlsCard
+		card.layout_as_hud_overlay()
+		hud.add_child(card)
+		await _settle()
+		var flask: Rect2 = (hud.get_node("FlaskCounter") as Control).get_global_rect()
+		var boss: Rect2 = hud.boss_root().get_global_rect()
+		var prompt: Rect2 = hud.get_node("PromptPanel").get_global_rect()
+		var card_rect: Rect2 = card.get_global_rect()
+		var others: Array[Rect2] = [
+			hud.get_node("BarsPanel").get_global_rect(),
+			card_rect,
+			prompt,
+			boss,
+			Rect2(size * 0.5 - Vector2(52.0, 52.0), Vector2(104.0, 104.0)),
+		]
+		assert_true(Rect2(Vector2.ZERO, size).encloses(flask), "flask on screen at %s" % size)
+		for other: Rect2 in others:
+			assert_false(flask.intersects(other), "flask %s clears %s" % [flask, other])
+		assert_false(boss.intersects(prompt), "boss %s clears prompt %s" % [boss, prompt])
+		assert_false(boss.intersects(card_rect), "boss %s clears card %s" % [boss, card_rect])
+		assert_true(Rect2(Vector2.ZERO, size).encloses(boss), "boss on screen at %s" % size)
+		var poise: Control = hud.find_child("BossPoiseBar", true, false) as Control
+		assert_true(boss.encloses(poise.get_global_rect()), "poise bar inside Boss")
+		assert_almost_eq(poise.size.y, BossPoiseBar.BAR_HEIGHT, 0.5)
+		var glyphs: Control = card.get_node("Rows/Glyphs") as Control
+		assert_true(
+			card_rect.encloses(glyphs.get_global_rect()),
+			"13 rows fit: %s / %s" % [glyphs.get_global_rect(), card_rect]
+		)
+		assert_gte(prompt.position.y - card_rect.end.y, 8.0, "card keeps its gap to the prompt")
 		hud.free()
 	_host.size = Vector2i(int(SIZE.x), int(SIZE.y))
 

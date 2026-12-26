@@ -5,6 +5,9 @@ extends Node3D
 ## It never touches health, timing or hit detection.
 
 const BURST_SCENE: PackedScene = preload("res://fx/hit_feedback/spark_burst.tscn")
+const STAGGER_SCENE: PackedScene = preload("res://fx/hit_feedback/stagger_ring.tscn")
+## Ring height for actors without a lock-on point to mark their chest.
+const CHEST_HEIGHT: float = 0.8
 const POOL_SIZE: int = 10
 const SHAKE_PER_DAMAGE: float = 0.0035
 const SHAKE_MAX: float = 0.14
@@ -27,6 +30,8 @@ var _flash_timer: SceneTreeTimer = null
 func _ready() -> void:
 	if not EventBus.hit_feedback.is_connected(_on_hit_feedback):
 		EventBus.hit_feedback.connect(_on_hit_feedback)
+	if not EventBus.poise_broken.is_connected(_on_poise_broken):
+		EventBus.poise_broken.connect(_on_poise_broken)
 	for index: int in POOL_SIZE:
 		var burst: SparkBurst = BURST_SCENE.instantiate() as SparkBurst
 		add_child(burst)
@@ -42,6 +47,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if EventBus.hit_feedback.is_connected(_on_hit_feedback):
 		EventBus.hit_feedback.disconnect(_on_hit_feedback)
+	if EventBus.poise_broken.is_connected(_on_poise_broken):
+		EventBus.poise_broken.disconnect(_on_poise_broken)
 
 
 ## Maps damage to a small, clamped camera shake. Falls back to the raw amount when a
@@ -69,6 +76,18 @@ func _on_hit_feedback(info: DamageInfo) -> void:
 	)
 	if camera_rig != null:
 		camera_rig.shake(shake_for_damage(damage))
+
+
+func _on_poise_broken(actor: Node) -> void:
+	var body := actor as Node3D
+	if body == null or not body.is_inside_tree():
+		return
+	var chest := body.get_node_or_null("LockOnTarget") as Node3D
+	var ring := STAGGER_SCENE.instantiate() as StaggerRing
+	add_child(ring)
+	ring.global_position = (
+		chest.global_position if chest != null else body.global_position + Vector3.UP * CHEST_HEIGHT
+	)
 
 
 func _flash(target: Node) -> void:
