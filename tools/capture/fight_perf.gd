@@ -1,5 +1,6 @@
 extends Node
-## Logs a full real on-foot Grukk fight (scripted by FightBot) on a LIVE Vulkan display.
+## Logs a full real on-foot fight on a LIVE Vulkan display: Grukk (`--act 1`, FightBot) or
+## Skarn (`--act 2`, BriarBot).
 ## fight_perf.sh never uses xvfb/lavapipe: only the dev box's Radeon numbers count.
 ## Vsync is disabled and Engine.max_fps cleared, so per-frame samples measure raw throughput.
 ## factor 1 is real time; a >1 factor only shortens the wall-clock run (game time is sped up),
@@ -7,6 +8,7 @@ extends Node
 ## numbers smoke-only: acceptance measurements always use factor 1.
 
 const SEED: int = 20261126
+const BRIAR_SEED: int = 101
 const DEFAULT_FACTOR: float = 1.0
 const MAX_SECONDS: float = 300.0
 const WARMUP_SECONDS: float = 3.0
@@ -16,6 +18,9 @@ const PerfSummary: Script = preload("res://tools/capture/perf_summary.gd")
 
 var _level: RootfallHollow = null
 var _bot: FightBot = null
+## Act II only; exactly one of the two bots drives a run.
+var _briar_bot: BriarBot = null
+var _act: int = 1
 var _out: String = "res://docs/perf/final_fight_dev.txt"
 var _out_explicit: bool = false
 var _tier: String = "dev"
@@ -47,14 +52,22 @@ func _ready() -> void:
 	var packed: PackedScene = load("res://main.tscn") as PackedScene
 	var game: GameFlow = packed.instantiate() as GameFlow
 	viewport.add_child(game)
-	game.start_new_game()
+	if _act == 2:
+		game.start_act_two()
+	else:
+		game.start_new_game()
 	_uncap_render_rate()
 	_level = game.level() as RootfallHollow
 	await _wait_for_navigation()
-	seed(SEED)
-	_level.boss.brain.set_seed(SEED)
-	_bot = FightBot.new(_level, FightBot.Plan.ON_FOOT)
-	_level.add_child(_bot)
+	var run_seed: int = BRIAR_SEED if _act == 2 else SEED
+	seed(run_seed)
+	_level.boss.brain.set_seed(run_seed)
+	if _act == 2:
+		_briar_bot = BriarBot.new(_level as BriarHollow, BriarBot.Plan.ON_FOOT)
+		_level.add_child(_briar_bot)
+	else:
+		_bot = FightBot.new(_level, FightBot.Plan.ON_FOOT)
+		_level.add_child(_bot)
 	var now: int = Time.get_ticks_usec()
 	_started_usec = now
 	_sample_start_usec = now
@@ -63,7 +76,7 @@ func _ready() -> void:
 		(
 			"seed=%d tier=%s factor=%.1f vsync=off adapter=%s physics_tps=%d viewport=1280x720"
 			% [
-				SEED,
+				run_seed,
 				_tier,
 				_factor,
 				RenderingServer.get_video_adapter_name(),
@@ -88,6 +101,9 @@ func _parse_args() -> void:
 			i += 1
 			_out = args[i]
 			_out_explicit = true
+		elif arg == "--act" and i + 1 < args.size():
+			i += 1
+			_act = 2 if args[i] == "2" else 1
 		elif arg == "--tier" and i + 1 < args.size():
 			i += 1
 			if args[i] == "dev" or args[i] == "high":
@@ -97,7 +113,8 @@ func _parse_args() -> void:
 			_factor = maxf(float(args[i]), 0.01)
 		i += 1
 	if not _out_explicit:
-		_out = "res://docs/perf/final_fight_%s.txt" % _tier
+		var stem: String = "briar_fight" if _act == 2 else "final_fight"
+		_out = "res://docs/perf/%s_%s.txt" % [stem, _tier]
 	elif _out.ends_with("final_fight_fps.txt"):
 		_out = "res://docs/perf/final_fight_%s.txt" % _tier
 
@@ -137,12 +154,22 @@ func _process(_delta: float) -> void:
 		_lines.append(_row(elapsed, _frames / sample))
 		_sample_start_usec = now
 		_frames = 0
-	var done: bool = _bot.stage == FightBot.Stage.DONE or _level.boss.health.is_dead()
+	var done: bool = _bot_done() or _level.boss.health.is_dead()
 	if done or elapsed > MAX_SECONDS:
 		_lines.append(_row(elapsed, _frames / maxf(sample, 0.001)))
 		_lines.append(PerfSummary.summary_line(_tier, PerfSummary.summarize(_frame_times)))
 		_write()
 		get_tree().quit(0)
+
+
+func _bot_done() -> bool:
+	if _act == 2:
+		return _briar_bot.stage == BriarBot.Stage.DONE
+	return _bot.stage == FightBot.Stage.DONE
+
+
+func _hits() -> Dictionary:
+	return _briar_bot.hits if _act == 2 else _bot.hits
 
 
 func _row(elapsed: float, fps: float) -> String:
@@ -157,9 +184,9 @@ func _row(elapsed: float, fps: float) -> String:
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			_level.boss.health.current,
 			_level.boss.phase_controller.phase,
-			_bot.stage,
-			_bot.hits[&"melee"],
-			_bot.hits[&"arrow"]
+			_briar_bot.stage if _act == 2 else _bot.stage,
+			_hits()[&"melee"],
+			_hits()[&"arrow"]
 		]
 	)
 

@@ -88,3 +88,33 @@ All fall inside the targets (on foot 90-300 s, mounted 60-240 s); idle deaths ar
 140.9 s. Reproduce with
 `BOT_SEED=<seed> godot --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests/integration -gselect=test_bot_fight -gexit`
 and read the `FIGHT_METRICS` lines (explicit seeds skip the default-seed range gates).
+
+# Skarn balance (Act II)
+
+Headless `BriarBot` fights from `tests/integration/test_skarn_fight.gd`, measured from
+`boss_engaged` in game seconds. Targets: on foot 90-240 s, mounted 60-200 s, idle death under
+40 s. No `.tres` value was changed.
+
+| Seed | On foot win (s) | On foot phase 2 (s) | Mounted win (s) | Mounted phase 2 (s) | Flask uses (foot / mounted) | Idle death (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 101 | 102.2 | 54.2 | 90.8 | 41.5 | 0 / 0 | 21.5 |
+| 202 | 102.4 | 53.8 | 82.7 | 37.8 | 0 / 0 | 39.7 |
+| 303 | 100.9 | 53.3 | 72.5 | 30.5 | 0 / 0 | 22.9 |
+| 404 | 98.5 | 51.6 | 67.4 | 31.1 | 0 / 0 | 21.5 |
+| 505 | 108.8 | 54.0 | 59.3 | 22.8 | 0 / 0 | 29.0 |
+
+No run died while fighting. Seed 505 mounted is 0.7 s under the 60 s floor; the range is asserted
+on the default seed 101 only. The bot never drops below 45 % HP in these fights, so it never sips;
+`test_bot_sips_the_flask_below_45_percent` covers that branch separately.
+
+Reproduce one seed with:
+
+```
+BOT_SEED=202 godot --headless -s addons/gut/gut_cmdln.gd -gconfig= \
+  -gtest=res://tests/integration/test_skarn_fight.gd -gexit
+```
+
+## Briar Hollow DEV performance
+
+**Not measured yet.** `./tools/capture/fight_perf.sh --act 2 --tier dev --factor 1` needs the
+Radeon 780M, and the only runs so far fell back to llvmpipe (software), which is not evidence.
