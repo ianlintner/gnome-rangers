@@ -183,6 +183,15 @@ func test_a_hit_cancels_the_sip_with_no_heal() -> void:
 	await wait_seconds(0.7)
 	assert_eq(_player.health.current, 35.0)
 	assert_eq(_player.flask.charges, 3)
+	# A poise break costs no health (Grukk's roar) but must interrupt too.
+	await _tap(&"heal")
+	assert_true(_player.flask.is_sipping())
+	_player.poise.take_poise_damage(_player.poise.max_poise)
+	assert_eq(_state(), &"Stagger")
+	assert_false(_player.flask.is_sipping())
+	await wait_seconds(0.7)
+	assert_eq(_player.health.current, 35.0, "no heal while stunned")
+	assert_eq(_player.flask.charges, 3)
 
 
 func test_mounted_trot_sip_walks_at_55_percent() -> void:

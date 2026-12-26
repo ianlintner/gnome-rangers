@@ -271,7 +271,6 @@ func end_ride() -> void:
 func knock_off(direction: Vector3) -> void:
 	if mount == null or health.is_dead():
 		return
-	flask.cancel_sip()  # a hit on the cat throws the rider without damaging them
 	knock_off_direction = direction
 	state_machine.transition_to(&"KnockedOff")
 
@@ -291,6 +290,9 @@ func _update_locomotion_blend() -> void:
 
 
 func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
+	# A poise break or a throw can interrupt without costing any health.
+	if to_name in [&"Stagger", &"KnockedOff", &"Dead"]:
+		flask.cancel_sip()
 	if to_name == &"AttackLight" or to_name == &"AttackHeavy":
 		return  # the attack runner requests the attack clip itself
 	animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))

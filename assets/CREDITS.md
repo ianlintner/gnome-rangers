@@ -49,6 +49,7 @@ All files below are original work synthesised locally by the checked-in stdlib s
 | `audio/sfx/flask_sip.wav` | `tools/audio/make_sfx.py` (seed 24) | Cork pop + three rising gulps, played on `flask_used`. |
 
 Regenerate with `python3 tools/audio/make_sfx.py` (stdlib only, deterministic). SHA-256 of the
-two cues: `mount_settle.wav` `3ffb5b1df217eb510eb86e79bb0e0be4c003b48cde9cf35d0ebd7680ec99e5e0`,
-`checkpoint_chime.wav` `dc468d8944b2bf4df7cff41d2e183f3716943b927d0f2bfc283f11bcd66c1d70`.
+newest cues: `mount_settle.wav` `3ffb5b1df217eb510eb86e79bb0e0be4c003b48cde9cf35d0ebd7680ec99e5e0`,
+`checkpoint_chime.wav` `dc468d8944b2bf4df7cff41d2e183f3716943b927d0f2bfc283f11bcd66c1d70`,
+`flask_sip.wav` `ec30a445eadf34a2bbce353f92b3fd52a918b2ef9df423c840e0b5f42cd0dc52`.
 

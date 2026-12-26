@@ -20,6 +20,9 @@ func _init() -> void:
 func _ready() -> void:
 	EventBus.boss_engaged.connect(_on_boss_engaged)
 	EventBus.boss_poise_changed.connect(_on_boss_poise_changed)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
+	EventBus.player_died.connect(_forget_boss)
+	GameState.run_reset.connect(_forget_boss)
 
 
 func _on_boss_engaged(boss: Node) -> void:
@@ -33,8 +36,18 @@ func _on_boss_engaged(boss: Node) -> void:
 
 
 func _on_boss_poise_changed(actor: Node, current: float, maximum: float) -> void:
-	if actor == _active_boss:
+	if is_instance_valid(_active_boss) and actor == _active_boss:
 		_show_poise(current, maximum)
+
+
+func _on_boss_defeated(boss: Node) -> void:
+	if boss == _active_boss:
+		_forget_boss()
+
+
+func _forget_boss() -> void:
+	_active_boss = null
+	value = 0.0
 
 
 func _show_poise(current: float, maximum: float) -> void:

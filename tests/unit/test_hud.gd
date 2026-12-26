@@ -193,3 +193,22 @@ func test_only_arena_bosses_publish_poise() -> void:
 	assert_signal_not_emitted(EventBus, "boss_poise_changed", "mobs never publish")
 	grukk.poise.take_poise_damage(5.0)
 	assert_signal_emit_count(EventBus, "boss_poise_changed", 1)
+
+
+func test_boss_poise_bar_forgets_its_boss_on_defeat_death_and_reset() -> void:
+	var bar := BossPoiseBar.new()
+	add_child_autofree(bar)
+	var boss: Node = autofree(Node.new())
+	var endings: Array[Callable] = [
+		func() -> void: EventBus.boss_defeated.emit(boss),
+		func() -> void: EventBus.player_died.emit(),
+		func() -> void: GameState.run_reset.emit(),
+	]
+	for ending: Callable in endings:
+		EventBus.boss_engaged.emit(boss)
+		EventBus.boss_poise_changed.emit(boss, 25.0, 50.0)
+		assert_eq(bar.value, 50.0)
+		ending.call()
+		assert_eq(bar.value, 0.0)
+		EventBus.boss_poise_changed.emit(boss, 25.0, 50.0)
+		assert_eq(bar.value, 0.0, "stale boss ignored")
