@@ -10,6 +10,8 @@ extends Node3D
 
 const WIND_SHADER: Shader = preload("res://fx/shaders/foliage_wind.gdshader")
 
+## Which level layout the clearances come from: `&"rootfall"` or `&"briar"`.
+@export var layout_kind: StringName = &"rootfall"
 ## The prop scene; its first [MeshInstance3D] supplies the mesh.
 @export var source_scene: PackedScene
 ## Number of instances attempted across the whole rectangle (rejected spots are dropped).
@@ -137,9 +139,11 @@ func _build_chunks() -> void:
 
 
 func _rejected(spot: Vector2) -> bool:
-	if keep_off_path and RootfallLayout.distance_to_path(spot) < path_clearance:
+	# Both layouts expose the same static queries.
+	var layout: GDScript = BriarLayout if layout_kind == &"briar" else RootfallLayout
+	if keep_off_path and layout.distance_to_path(spot) < path_clearance:
 		return true
-	if keep_out_of_arena and (RootfallLayout.in_arena(spot, 2.0) or RootfallLayout.in_glade(spot)):
+	if keep_out_of_arena and (layout.in_arena(spot, 2.0) or layout.in_glade(spot)):
 		return true
 	return false
 

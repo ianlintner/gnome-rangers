@@ -173,3 +173,28 @@ func test_settings_menu_exposes_all_five_options() -> void:
 	var labels: String = " ".join(menu.option_labels())
 	for token: String in ["Mouse", "Stick", "Invert Y", "FOV", "volume", "Graphics"]:
 		assert_true(labels.contains(token), "option %s" % token)
+
+
+func _labels(menu: Control) -> Array[String]:
+	var labels: Array[String] = []
+	for button: Button in menu.buttons():
+		labels.append(button.text)
+	return labels
+
+
+func test_act_one_victory_offers_briar_hollow_first() -> void:
+	var menu: Control = (MENUS[4] as PackedScene).instantiate() as Control
+	add_child_autofree(menu)
+	assert_eq(_labels(menu), ["Enter Briar Hollow", "New Game", "Quit to title"] as Array[String])
+	assert_eq(menu.menu_subtitle, "Rootfall Hollow is quiet again — Briar Hollow awaits.")
+	watch_signals(menu)
+	_button(menu, "Enter Briar Hollow").pressed.emit()
+	assert_signal_emitted_with_parameters(menu, "menu_action", [&"next_act"])
+
+
+func test_act_two_victory_is_final() -> void:
+	GameState.begin_act(2)
+	var menu: Control = (MENUS[4] as PackedScene).instantiate() as Control
+	add_child_autofree(menu)
+	assert_eq(_labels(menu), ["New Game", "Quit to title"] as Array[String])
+	assert_eq(menu.menu_subtitle, "Briar Hollow and Rootfall Hollow are both quiet.")

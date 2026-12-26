@@ -17,6 +17,7 @@ const SETTINGS_MENU: PackedScene = preload("res://ui/menus/settings.tscn")
 const DEATH_MENU: PackedScene = preload("res://ui/menus/death.tscn")
 const VICTORY_MENU: PackedScene = preload("res://ui/menus/victory.tscn")
 const DEFAULT_LEVEL: PackedScene = preload("res://levels/rootfall_hollow/rootfall_hollow.tscn")
+const ACT_TWO_LEVEL: PackedScene = preload("res://levels/briar_hollow/briar_hollow.tscn")
 
 const STATE_NAMES: Dictionary = {
 	State.TITLE: &"title",
@@ -40,6 +41,8 @@ const NAME_STATES: Dictionary = {
 
 ## Overridable so captures can load the sandbox instead of the full level.
 @export var level_scene: PackedScene = DEFAULT_LEVEL
+## Level loaded once the run reaches Act II.
+@export var act_two_scene: PackedScene = ACT_TWO_LEVEL
 ## Seconds for each half of the fade.
 @export_range(0.05, 1.0, 0.05) var fade_duration: float = 0.25
 ## Set false for scripted captures that must show the game without the tutorial overlay.
@@ -146,6 +149,8 @@ func _on_menu_action(action: StringName) -> void:
 	match action:
 		&"new_game":
 			start_new_game()
+		&"next_act":
+			start_act_two()
 		&"continue":
 			continue_game()
 		&"settings":
@@ -198,10 +203,17 @@ func _on_fade_finished() -> void:
 
 func start_new_game() -> void:
 	GameState.clear()
-	GameState.reset_run()
+	GameState.begin_act(1)
 	_load_level()
 	_begin_play()
 	_controls.show_first_run_card(_hud, show_first_run_tutorial)
+
+
+## The act is set first so the new level publishes its own spawn after the reset.
+func start_act_two() -> void:
+	GameState.begin_act(2)
+	_load_level()
+	_begin_play()
 
 
 func continue_game() -> void:
@@ -217,8 +229,9 @@ func continue_game() -> void:
 
 func _load_level() -> void:
 	_clear_level()
-	if level_scene != null:
-		_level = level_scene.instantiate()
+	var scene: PackedScene = act_two_scene if GameState.current_act >= 2 else level_scene
+	if scene != null:
+		_level = scene.instantiate()
 		_level_host.add_child(_level)
 
 

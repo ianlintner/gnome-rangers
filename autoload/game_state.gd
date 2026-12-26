@@ -27,6 +27,9 @@ var reset_token: int = 0
 ## True from `reset_run` until `clear`; gating Continue needs a run to resume.
 var run_active: bool = false
 
+## Which act the run is in: 1 Rootfall Hollow, 2 Briar Hollow.
+var current_act: int = 1
+
 var _boss_defeated: bool = false
 
 
@@ -63,6 +66,16 @@ func reset_run() -> void:
 	run_reset.emit()
 
 
+## Starts `act` from its own starting camp: the previous level's checkpoint and
+## transforms are dropped, then the world resets.
+func begin_act(act: int) -> void:
+	current_act = maxi(act, 1)
+	checkpoint = null
+	respawn_transform = Transform3D.IDENTITY
+	spawn_transform = Transform3D.IDENTITY
+	reset_run()
+
+
 ## Marks the run as won. The victory screen listens for `EventBus.game_won`.
 func mark_won() -> void:
 	if _boss_defeated:
@@ -81,5 +94,6 @@ func clear() -> void:
 	respawn_transform = Transform3D.IDENTITY
 	spawn_transform = Transform3D.IDENTITY
 	reset_token = 0
+	current_act = 1
 	_boss_defeated = false
 	run_active = false
