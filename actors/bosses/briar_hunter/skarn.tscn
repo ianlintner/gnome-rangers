@@ -1,0 +1,208 @@
+[gd_scene load_steps=41 format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/briar_hunter/skarn.gd" id="skarn"]
+[ext_resource type="CombatStats" path="res://actors/bosses/briar_hunter/skarn_stats.tres" id="stats"]
+[ext_resource type="BossPhaseData" path="res://actors/bosses/briar_hunter/skarn_phase_2.tres" id="phase2"]
+[ext_resource type="BossMoveData" path="res://actors/bosses/briar_hunter/moves/briar_sweep.tres" id="briar_sweep"]
+[ext_resource type="BossMoveData" path="res://actors/bosses/briar_hunter/moves/backstep_vault.tres" id="backstep_vault"]
+[ext_resource type="BossMoveData" path="res://actors/bosses/briar_hunter/moves/spear_lunge.tres" id="spear_lunge"]
+[ext_resource type="BossMoveData" path="res://actors/bosses/briar_hunter/moves/javelin_throw.tres" id="javelin_throw"]
+[ext_resource type="BossMoveData" path="res://actors/bosses/briar_hunter/moves/javelin_volley.tres" id="javelin_volley"]
+[ext_resource type="Script" path="res://core/components/health_component.gd" id="health"]
+[ext_resource type="Script" path="res://core/components/poise_component.gd" id="poise"]
+[ext_resource type="Script" path="res://core/components/hitbox_component.gd" id="hitbox"]
+[ext_resource type="Script" path="res://core/components/attack_runner.gd" id="runner"]
+[ext_resource type="Script" path="res://core/components/lock_on_target.gd" id="lock"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_brain.gd" id="brain"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_phase_controller.gd" id="phases"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_hurtbox.gd" id="hurtbox"]
+[ext_resource type="Script" path="res://core/state_machine/state_machine.gd" id="sm"]
+[ext_resource type="Script" path="res://actors/projectiles/javelin_pool.gd" id="pool"]
+[ext_resource type="Script" path="res://actors/bosses/briar_hunter/hunter_gear.gd" id="gear"]
+[ext_resource type="Script" path="res://fx/figure_ground/actor_figure_ground.gd" id="figure"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/idle_state.gd" id="st_idle"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/approach_state.gd" id="st_approach"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/strafe_state.gd" id="st_strafe"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/attack_state.gd" id="st_attack"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/staggered_state.gd" id="st_staggered"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/phase_transition_state.gd" id="st_phase_transition"]
+[ext_resource type="Script" path="res://actors/bosses/boss_base/states/dead_state.gd" id="st_dead"]
+[ext_resource type="PackedScene" path="res://assets/characters/grukk_orc_brute/grukk_orc_brute.glb" id="model"]
+
+[sub_resource type="CapsuleShape3D" id="body_shape"]
+radius = 1.09
+height = 3.36
+
+[sub_resource type="BoxShape3D" id="head_shape"]
+size = Vector3(0.76, 0.76, 0.76)
+
+[sub_resource type="Animation" id="anim_idle"]
+resource_name = "idle"
+length = 1.0
+loop_mode = 1
+
+[sub_resource type="Animation" id="anim_walk"]
+resource_name = "walk"
+length = 1.0
+loop_mode = 1
+
+[sub_resource type="Animation" id="anim_attack_sweep"]
+resource_name = "attack_sweep"
+length = 1.33
+
+[sub_resource type="Animation" id="anim_attack_vault"]
+resource_name = "attack_vault"
+length = 1.05
+
+[sub_resource type="Animation" id="anim_attack_lunge"]
+resource_name = "attack_lunge"
+length = 1.8
+
+[sub_resource type="Animation" id="anim_attack_throw"]
+resource_name = "attack_throw"
+length = 1.4
+
+[sub_resource type="Animation" id="anim_attack_volley"]
+resource_name = "attack_volley"
+length = 1.85
+
+[sub_resource type="Animation" id="anim_roar"]
+resource_name = "roar"
+length = 1.5
+
+[sub_resource type="Animation" id="anim_death"]
+resource_name = "death"
+length = 1.5
+
+[sub_resource type="AnimationLibrary" id="anim_lib"]
+_data = {
+&"idle": SubResource("anim_idle"),
+&"walk": SubResource("anim_walk"),
+&"attack_sweep": SubResource("anim_attack_sweep"),
+&"attack_vault": SubResource("anim_attack_vault"),
+&"attack_lunge": SubResource("anim_attack_lunge"),
+&"attack_throw": SubResource("anim_attack_throw"),
+&"attack_volley": SubResource("anim_attack_volley"),
+&"roar": SubResource("anim_roar"),
+&"death": SubResource("anim_death")
+}
+
+[node name="Skarn" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 1
+script = ExtResource("skarn")
+stats = ExtResource("stats")
+base_moves = [ExtResource("briar_sweep"), ExtResource("backstep_vault"), ExtResource("spear_lunge"), ExtResource("javelin_throw"), ExtResource("javelin_volley")]
+phases = [ExtResource("phase2")]
+walk_speed = 3.2
+strafe_speed = 2.6
+approach_stop_distance = 8.0
+music_stream_path = "res://assets/audio/skarn_loop.wav"
+roar_vfx_path = "res://fx/boss_vfx/roar_wave.tscn"
+death_vfx_path = "res://fx/boss_vfx/death_burst.tscn"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, 0)
+shape = SubResource("body_shape")
+
+[node name="Model" type="Node3D" parent="."]
+transform = Transform3D(0.84, 0, 0, 0, 0.84, 0, 0, 0, 0.84, 0, 0, 0)
+
+[node name="GrukkGlb" parent="Model" instance=ExtResource("model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
+
+[node name="HunterGear" type="Node3D" parent="Model"]
+script = ExtResource("gear")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Model"]
+libraries = {
+"": SubResource("anim_lib")
+}
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("health")
+
+[node name="Poise" type="Node" parent="."]
+script = ExtResource("poise")
+
+[node name="Hitbox" type="Area3D" parent="."]
+script = ExtResource("hitbox")
+faction = &"enemy"
+
+[node name="AttackRunner" type="Node" parent="."]
+script = ExtResource("runner")
+hitbox_path = NodePath("../Hitbox")
+animation_player_path = NodePath("../Model/AnimationPlayer")
+play_animation_directly = true
+
+[node name="BossBrain" type="Node" parent="."]
+script = ExtResource("brain")
+turn_rate_degrees = 200.0
+close_band = 3.0
+mid_band = 9.0
+
+[node name="PhaseController" type="Node" parent="."]
+script = ExtResource("phases")
+health_path = NodePath("../Health")
+phases = [ExtResource("phase2")]
+
+[node name="HurtboxBody" type="Area3D" parent="."]
+script = ExtResource("hurtbox")
+faction = &"enemy"
+health_path = NodePath("../Health")
+poise_path = NodePath("../Poise")
+zone = &"body"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HurtboxBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.68, 0)
+shape = SubResource("body_shape")
+
+[node name="HurtboxHead" type="Area3D" parent="."]
+script = ExtResource("hurtbox")
+faction = &"enemy"
+health_path = NodePath("../Health")
+poise_path = NodePath("../Poise")
+damage_multiplier = 1.5
+zone = &"head"
+arrow_multiplier = 1.5
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HurtboxHead"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.02, -0.17)
+shape = SubResource("head_shape")
+
+[node name="JavelinPool" type="Node" parent="."]
+script = ExtResource("pool")
+
+[node name="StateMachine" type="Node" parent="."]
+script = ExtResource("sm")
+initial_state = &"Idle"
+
+[node name="Idle" type="Node" parent="StateMachine"]
+script = ExtResource("st_idle")
+
+[node name="Approach" type="Node" parent="StateMachine"]
+script = ExtResource("st_approach")
+
+[node name="Strafe" type="Node" parent="StateMachine"]
+script = ExtResource("st_strafe")
+
+[node name="Attack" type="Node" parent="StateMachine"]
+script = ExtResource("st_attack")
+
+[node name="Staggered" type="Node" parent="StateMachine"]
+script = ExtResource("st_staggered")
+
+[node name="PhaseTransition" type="Node" parent="StateMachine"]
+script = ExtResource("st_phase_transition")
+
+[node name="Dead" type="Node" parent="StateMachine"]
+script = ExtResource("st_dead")
+
+[node name="LockOnTarget" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.18, 0)
+script = ExtResource("lock")
+
+[node name="FigureGround" type="Node" parent="."]
+script = ExtResource("figure")
+role = 4
+model_path = NodePath("../Model/GrukkGlb")

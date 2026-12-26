@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BossMoveData" format=3]
+
+[ext_resource type="Script" path="res://actors/bosses/boss_base/boss_move_data.gd" id="1_move"]
+[ext_resource type="Resource" path="res://actors/bosses/briar_hunter/attacks/spear_lunge.tres" id="2_attack"]
+
+[resource]
+resource_name = "spear_lunge"
+script = ExtResource("1_move")
+id = &"spear_lunge"
+min_range = 3.0
+max_range = 10.5
+weight = 2.5
+cooldown = 3.4
+attack = ExtResource("2_attack")
+windup_animation = &"attack_lunge"
+windup_vfx_path = "res://fx/telegraph/lane_telegraph.tscn"

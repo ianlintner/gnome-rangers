@@ -36,6 +36,8 @@ enum HitShape { BOX, SPHERE, CAPSULE }
 @export var chain_window_start: float = 0.25
 
 @export_group("Hitbox")
+## False for moves that never strike with the attacker's melee hitbox (throws, vaults).
+@export var melee_hitbox: bool = true
 @export var hit_shape: HitShape = HitShape.BOX
 ## Box extents, sphere radius in `x`, or capsule radius in `x` and height in `y`.
 @export var hit_size: Vector3 = Vector3(1.0, 1.0, 1.0)

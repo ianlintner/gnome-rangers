@@ -3,6 +3,7 @@ extends GutTest
 
 const DIRECTOR_SCRIPT: Script = preload("res://core/audio/music_director.gd")
 const BOSS_WAV: String = "res://assets/audio/boss_loop.wav"
+const SKARN_WAV: String = "res://assets/audio/skarn_loop.wav"
 const AMBIENT_WAV: String = "res://assets/audio/forest_ambient_loop.wav"
 const AMBIENT_DB: float = -14.0
 
@@ -55,6 +56,27 @@ func test_boss_engaged_starts_boss_stream_on_music_bus() -> void:
 	assert_eq(director.boss_player().stream.resource_path, BOSS_WAV)
 	assert_eq(director.boss_player().bus, &"Music", "boss player uses the Music bus")
 	assert_eq(director.ambient_player(), ambient, "ambient found by node name without scene edits")
+
+
+func test_skarn_swaps_the_loop_and_others_restore_the_default() -> void:
+	_make_level()
+	var director: Node = _make_director()
+	var skarn: Skarn = (
+		(load("res://actors/bosses/briar_hunter/skarn.tscn") as PackedScene).instantiate() as Skarn
+	)
+	autofree(skarn)
+	EventBus.boss_engaged.emit(skarn)
+	assert_eq(director.boss_player().stream.resource_path, SKARN_WAV)
+	assert_true(director.boss_player().playing)
+	var grukk: Node = (
+		(load("res://actors/bosses/orc_brute/grukk.tscn") as PackedScene).instantiate()
+	)
+	autofree(grukk)
+	EventBus.boss_engaged.emit(grukk)
+	assert_eq(director.boss_player().stream.resource_path, BOSS_WAV, "Grukk keeps his loop")
+	EventBus.boss_engaged.emit(skarn)
+	EventBus.boss_engaged.emit(null)
+	assert_eq(director.boss_player().stream.resource_path, BOSS_WAV, "no boss, default")
 
 
 func test_boss_defeated_stops_boss_after_fade() -> void:

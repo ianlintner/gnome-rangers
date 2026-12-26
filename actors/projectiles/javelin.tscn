@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://actors/projectiles/javelin.gd" id="1_javelin"]
+[ext_resource type="Script" path="res://core/components/hitbox_component.gd" id="2_hitbox"]
+
+[node name="Javelin" type="Node3D"]
+script = ExtResource("1_javelin")
+
+[node name="Hitbox" type="Area3D" parent="."]
+script = ExtResource("2_hitbox")
+faction = &"enemy"
+damage_type = &"javelin"
