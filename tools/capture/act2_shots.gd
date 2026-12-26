@@ -40,6 +40,8 @@ func glade7_checkpoint() -> void:
 ## Flask 2/3 after a sip, the controls card, mounted CAT HP and the boss poise bar.
 func flask_heal_hud() -> void:
 	var bot: BriarBot = await _mounted_fight()
+	if bot == null:
+		return
 	var player: Player = bot.player
 	player.flask.charges = 2
 	EventBus.player_flask_changed.emit(2, FlaskComponent.MAX_CHARGES)
@@ -62,7 +64,7 @@ func briar_approach_dusk() -> void:
 	await _frames(45)
 
 
-## The three-lane fan: lanes flashing and the javelins just released.
+## The Phase 2 three-lane fan at release: lanes flashing, javelins just out of his hand.
 func skarn_javelin_volley() -> void:
 	var level: BriarHollow = await _start_act_two()
 	var boss: Skarn = level.boss as Skarn
@@ -71,42 +73,53 @@ func skarn_javelin_volley() -> void:
 	_stand(player, centre + Vector3(0.0, 0.0, 9.0), centre)
 	# The teleport skips the gate's trigger, so cross it by hand: seals shut, Skarn engages.
 	level.fog_gate.call(&"_on_body_entered", player)
-	_silence(boss)
+	if not await _enter_phase_two(boss):
+		return
 	boss.global_position = centre + Vector3(0.0, 0.0, -5.0)
 	boss.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z))
 	level.player_camera.lock_target = boss.lock_target
 	await _frames(60)
 	_force(boss, &"javelin_volley")
-	await _until(func() -> bool: return boss.javelins.active_javelins().size() == 3, "the volley")
-	# The release flash lasts 0.12 s, shorter than one software-rendered frame. Wind up a
-	# second fan while the first is still in the air, so lanes and javelins share the frame.
-	_force(boss, &"javelin_volley")
-	await _frames(20)
+	var released := func() -> bool: return boss.javelins.active_javelins().size() == 3
+	if not await _until(released, "the volley"):
+		return
+	_hold_lanes()
+	await _frames(5)
 	_report(boss)
 	_freeze()
 
 
-## Phase 2: the lunge lane painted past a mounted ranger, with the poise bar part full.
+## Phase 2: a lunge broken mid-dash past a mounted ranger, golden stagger ring around Skarn.
 func skarn_phase2_lunge() -> void:
 	var bot: BriarBot = await _mounted_fight()
+	if bot == null:
+		return
 	var boss: Skarn = bot.boss
-	_silence(boss)
-	boss.health.take_damage(boss.health.max_health * 0.5)
-	await _until(
-		func() -> bool: return boss.state_machine.current_state_name == &"Approach", "the roar"
-	)
+	if not await _enter_phase_two(boss):
+		return
 	var centre: Vector3 = BriarLayout.ARENA_CENTER
 	var cat: CatMount = bot.player.mount
+	if cat == null:
+		_fail("the ranger left the saddle before the lunge")
+		return
 	cat.global_position = centre + Vector3(3.5, 0.1, 4.0)
 	cat.rotation.y = PI * 0.5
 	boss.global_position = centre + Vector3(-1.0, 0.0, -3.0)
 	boss.look_at(Vector3(centre.x + 1.0, 0.0, centre.z + 4.0))
-	var camera: ThirdPersonCamera = bot.level.player_camera
-	camera.lock_target = boss.lock_target
+	bot.level.player_camera.lock_target = boss.lock_target
 	await _frames(45)
-	boss.poise.take_poise_damage(boss.poise.max_poise * 0.65)
 	_force(boss, &"spear_lunge")
-	await _frames(int(boss.current_move.attack.windup * 0.75 * 60.0))
+	var dashing := func() -> bool: return boss.runner.phase == AttackRunner.Phase.ACTIVE
+	if not await _until(dashing, "the lunge"):
+		return
+	await _frames(6)
+	# The break cancels the lunge and its lane, so keep the lane to show what was interrupted.
+	_hold_lanes()
+	boss.poise.take_poise_damage(boss.poise.max_poise)
+	await _frames(8)
+	if bot.player.mount == null or not boss.poise.staggered:
+		_fail("the lunge shot needs a mounted ranger and a staggered Skarn")
+		return
 	_report(boss)
 	_freeze()
 
@@ -122,8 +135,7 @@ func _start_act_two() -> BriarHollow:
 	var flow: GameFlow = _flow()
 	flow.start_act_two()
 	var level := flow.level() as BriarHollow
-	level.boss.brain.set_seed(SEED)
-	seed(SEED)
+	BriarBot.seed_fight(level, SEED)
 	var map: RID = level.get_world_3d().navigation_map
 	NavigationServer3D.map_set_use_async_iterations(map, false)
 	await _frames(30)
@@ -131,20 +143,47 @@ func _start_act_two() -> BriarHollow:
 
 
 ## Lets a mounted [BriarBot] ride in, then takes its hands off with the ranger in the saddle.
+## Null, with the capture marked failed, when it never gets there.
 func _mounted_fight() -> BriarBot:
 	var level: BriarHollow = await _start_act_two()
 	var bot := BriarBot.new(level, BriarBot.Plan.MOUNTED)
 	level.add_child(bot)
 	BotClock.fast_forward()
-	await _until(
+	var arrived: bool = await _until(
 		func() -> bool: return bot.stage == BriarBot.Stage.FIGHT and bot.player.mount != null,
 		"the mounted bot to reach Skarn"
 	)
 	bot.stage = BriarBot.Stage.DONE
 	bot.release()
 	BotClock.restore()
+	if not arrived:
+		return null
 	await _frames(20)
+	if bot.player.mount == null:
+		_fail("the ranger left the saddle")
+		return null
 	return bot
+
+
+## Halves Skarn's health and waits out the roar, then stops the brain choosing moves (the phase
+## change restores its move list, so this order matters).
+func _enter_phase_two(boss: Skarn) -> bool:
+	boss.health.take_damage(boss.health.max_health * 0.5)
+	var roared := func() -> bool:
+		return (
+			boss.phase_controller.phase == 2
+			and boss.state_machine.current_state_name == &"Approach"
+		)
+	var done: bool = await _until(roared, "the roar")
+	_silence(boss)
+	return done
+
+
+## Copies each lane telegraph without its script: the real one frees itself on a real-time
+## timer, sooner than one software-rendered frame, even while the tree is paused.
+func _hold_lanes() -> void:
+	for lane: Node in game.get_tree().get_nodes_in_group(LaneTelegraph.GROUP):
+		lane.get_parent().add_child(lane.duplicate(0))
 
 
 func _stand(player: Player, at: Vector3, facing: Vector3) -> void:
@@ -170,8 +209,14 @@ func _frames(count: int) -> void:
 	await game.call(&"_frames", count)
 
 
-func _until(done: Callable, what: String) -> void:
-	await game.call(&"_until", done, what)
+## False, with the capture marked failed, when the wait times out.
+func _until(done: Callable, what: String) -> bool:
+	return await game.call(&"_until", done, what)
+
+
+func _fail(message: String) -> void:
+	push_error("Act2Shots: %s" % message)
+	game.set(&"_failed", true)
 
 
 func _report(boss: Skarn) -> void:
