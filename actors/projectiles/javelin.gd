@@ -7,10 +7,9 @@ extends Node3D
 ## Emitted when the javelin hit something or timed out; the pool recycles it.
 signal expired(javelin: Javelin)
 
+const WORLD_MASK: int = 1 << 0
 ## Layers a javelin collides with: `world` (1) and `hurtbox` (7).
 const HIT_MASK: int = (1 << 0) | (1 << 6)
-## Ray retries after passing through hurtboxes of the thrower's own faction.
-const MAX_PASS_THROUGH: int = 32
 const LIFETIME: float = 2.5
 const SHAFT_LENGTH: float = 1.6
 const TRAIL_LENGTH: float = 1.8
@@ -22,7 +21,8 @@ var velocity: Vector3 = Vector3.ZERO
 var _time_left: float = 0.0
 ## Flat distance still to fly before the javelin drops out.
 var _range_left: float = INF
-## Thrower-side point swept on the first tick, so a muzzle inside cover still hits it.
+## Thrower-side point checked for cover on the first tick, so a muzzle inside a wall still
+## hits it. Damages nothing: the telegraph lane only starts at the muzzle.
 var _breech: Vector3 = Vector3.INF
 
 @onready var hitbox: HitboxComponent = $Hitbox
@@ -48,10 +48,10 @@ func _physics_process(delta: float) -> void:
 	_range_left -= flat
 	var hit: Dictionary = {}
 	if _breech != Vector3.INF:
-		hit = _cast(_breech, from)
+		hit = _cast(_breech, from, WORLD_MASK)
 		_breech = Vector3.INF
 	if hit.is_empty():
-		hit = _cast(from, from + step)
+		hit = _cast(from, from + step, HIT_MASK)
 	if hit.is_empty():
 		global_position = from + step
 		if spent:
@@ -103,12 +103,15 @@ func _expire() -> void:
 	expired.emit(self)
 
 
-func _cast(from: Vector3, to: Vector3) -> Dictionary:
+## First thing on the segment that is not of the thrower's own faction. Every pass excludes
+## one more friendly hurtbox, so the loop ends without a budget that could skip the rest.
+func _cast(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
 	query.collide_with_areas = true
+	query.hit_from_inside = true  # a target already on the muzzle counts
 	var excluded: Array[RID] = []
-	for _attempt: int in MAX_PASS_THROUGH:
+	while true:
 		query.exclude = excluded
 		var hit: Dictionary = space.intersect_ray(query)
 		var hurtbox := hit.get("collider") as HurtboxComponent

@@ -108,6 +108,35 @@ func test_a_muzzle_inside_cover_hits_the_cover() -> void:
 	assert_almost_eq(victim.health.current, 100.0, 0.01)
 
 
+func test_no_number_of_friendlies_hides_the_target() -> void:
+	for index: int in 40:
+		_dummy(&"enemy", -1.0 - index * 0.1)
+	var victim: HurtboxComponent = _dummy(&"player", -8.0)
+	await wait_physics_frames(2)
+	var javelin: Javelin = _pool.launch(THROW, ORIGIN, Vector3.FORWARD, 600.0, _thrower)
+	await wait_physics_frames(3)
+	assert_almost_eq(victim.health.current, 100.0 - THROW.damage, 0.01)
+	assert_false(javelin.active)
+
+
+func test_the_breech_sweep_only_stops_at_cover() -> void:
+	var bystander: HurtboxComponent = _dummy(&"player", -0.6)
+	await wait_physics_frames(2)
+	var muzzle := Vector3(0.0, ORIGIN.y, -1.2)
+	_pool.launch(THROW, muzzle, Vector3.FORWARD, SPEED, _thrower, INF, ORIGIN)
+	await wait_physics_frames(30)
+	assert_almost_eq(bystander.health.current, 100.0, 0.01, "behind the lane start")
+
+
+func test_a_target_standing_on_the_muzzle_is_hit() -> void:
+	var victim: HurtboxComponent = _dummy(&"player", -1.2)
+	await wait_physics_frames(2)
+	var muzzle := Vector3(0.0, ORIGIN.y, -1.2)
+	_pool.launch(THROW, muzzle, Vector3.FORWARD, SPEED, _thrower, INF, ORIGIN)
+	await wait_physics_frames(3)
+	assert_almost_eq(victim.health.current, 100.0 - THROW.damage, 0.01)
+
+
 func test_stops_at_its_maximum_range() -> void:
 	var victim: HurtboxComponent = _dummy(&"player", -6.0)
 	await wait_physics_frames(2)
