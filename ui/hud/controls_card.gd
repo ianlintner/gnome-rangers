@@ -286,4 +286,4 @@ func _swallow(event: InputEvent) -> void:
 		if String(action).begins_with("ui_"):
 			continue
 		if event.is_action(action):
-			Input.action_release(action)
+			InputSwallow.swallow(action)

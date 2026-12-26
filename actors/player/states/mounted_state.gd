@@ -15,7 +15,7 @@ func drive_cat(gallop: bool, aiming: bool = false) -> void:
 
 ## Leaves the saddle when `interact` is pressed.
 func try_dismount() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	return state_machine.transition_to(&"Dismounting")
 

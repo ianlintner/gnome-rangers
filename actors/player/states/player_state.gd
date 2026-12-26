@@ -8,7 +8,7 @@ extends State
 
 ## Starts a dodge when the action was pressed and stamina pays for it.
 func try_dodge() -> bool:
-	if not Input.is_action_just_pressed(&"dodge"):
+	if not InputSwallow.just_pressed(&"dodge"):
 		return false
 	if not player.stamina.try_spend(player.stats.dodge_stamina_cost):
 		return false
@@ -48,7 +48,7 @@ func try_combat() -> bool:
 
 ## Mounts the nearest cat in range when `interact` is pressed (through its Interactable).
 func try_mount() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	var cat: CatMount = player.find_mount()
 	if cat == null or not cat.can_be_mounted_by(player):
@@ -66,7 +66,7 @@ func try_call_mount() -> bool:
 
 ## Uses the interactable the player stands in (rests at a checkpoint) on `interact`.
 func try_interact() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	var target: Interactable = player.find_interactable()
 	return target != null and target.interact(player)

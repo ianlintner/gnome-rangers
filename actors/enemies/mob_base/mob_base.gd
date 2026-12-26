@@ -56,7 +56,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_leash()
 	if returning_home:
-		_walk_home()
+		_walk_home(delta)
 	super._physics_process(delta)
 
 
@@ -82,7 +82,7 @@ func _check_leash() -> void:
 			state_machine.transition_to(&"Idle")
 
 
-func _walk_home() -> void:
+func _walk_home(delta: float) -> void:
 	var to_home: Vector3 = home_position - global_position
 	to_home.y = 0.0
 	if to_home.length() <= 0.6:
@@ -98,7 +98,7 @@ func _walk_home() -> void:
 		_home_marker.name = "HomeMarker"
 		add_child(_home_marker)
 	_home_marker.global_position = home_position
-	brain.turn_toward(self, _home_marker, get_process_delta_time())
+	brain.turn_toward(self, _home_marker, delta)
 
 
 ## Revives a dead mob at its spot anchor with full health and no engagement.
