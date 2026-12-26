@@ -44,6 +44,21 @@ static func log_path(act: int, tier: String, requested: String) -> String:
 	return requested
 
 
+## Writes `lines` to `path` and reads them back. False on any failure, including a write that
+## only fails once the buffer reaches the disk (full disk, file size limit).
+static func write_log(path: String, lines: PackedStringArray) -> bool:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var text: String = "\n".join(lines) + "\n"
+	var stored: bool = file.store_string(text)
+	file.flush()
+	var error: Error = file.get_error()
+	file.close()
+	return stored and error == OK and FileAccess.get_file_as_string(path) == text
+
+
 ## Summarises per-frame render times. Returns zeros when there are no usable samples.
 static func summarize(frame_times: Array[float]) -> Dictionary:
 	var times: Array[float] = []

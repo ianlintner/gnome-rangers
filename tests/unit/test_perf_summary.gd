@@ -70,3 +70,14 @@ func test_an_act_two_log_never_lands_on_the_act_one_baseline() -> void:
 	assert_eq(PerfSummary.log_path(1, "high", ""), "res://docs/perf/final_fight_high.txt")
 	assert_eq(PerfSummary.log_path(2, "dev", ""), "res://docs/perf/briar_fight_dev.txt")
 	assert_eq(PerfSummary.log_path(2, "dev", "C:/x/briar.txt"), "C:/x/briar.txt")
+
+
+func test_a_failed_log_write_is_reported() -> void:
+	var lines := PackedStringArray(["outcome=victory"])
+	var path: String = "user://perf_write_test.txt"
+	assert_true(PerfSummary.write_log(path, lines))
+	assert_eq(FileAccess.get_file_as_string(path), "outcome=victory\n")
+	DirAccess.remove_absolute(path)
+	# Linux's /dev/full opens fine and then refuses every byte.
+	if FileAccess.file_exists("/dev/full"):
+		assert_false(PerfSummary.write_log("/dev/full", lines))

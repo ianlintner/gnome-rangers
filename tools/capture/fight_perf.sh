@@ -11,6 +11,14 @@ factor="1"
 out=""
 while [ $# -gt 0 ]; do
 	case "$1" in
+		--act|--tier|--factor|--out)
+			if [ $# -lt 2 ]; then
+				echo "fight_perf.sh: $1 needs a value" >&2
+				exit 2
+			fi
+			;;
+	esac
+	case "$1" in
 		--act)
 			act="${2:-}"
 			shift 2
@@ -47,7 +55,8 @@ if [ "$tier" != "dev" ] && [ "$tier" != "high" ]; then
 	echo "fight_perf.sh: --tier must be dev or high" >&2
 	exit 2
 fi
-if ! printf '%s' "$factor" | grep -Eq '^[0-9]+([.][0-9]+)?$'; then
+if ! printf '%s' "$factor" | grep -Eq '^[0-9]+([.][0-9]+)?$' \
+	|| printf '%s' "$factor" | grep -Eq '^0+([.]0+)?$'; then
 	echo "fight_perf.sh: --factor must be a positive number" >&2
 	exit 2
 fi

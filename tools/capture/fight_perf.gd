@@ -68,12 +68,13 @@ func _ready() -> void:
 	_level = game.level() as RootfallHollow
 	await _wait_for_navigation()
 	var run_seed: int = BRIAR_SEED if _act == 2 else SEED
-	seed(run_seed)
-	_level.boss.brain.set_seed(run_seed)
 	if _act == 2:
+		BriarBot.seed_fight(_level as BriarHollow, run_seed)
 		_briar_bot = BriarBot.new(_level as BriarHollow, BriarBot.Plan.ON_FOOT)
 		_level.add_child(_briar_bot)
 	else:
+		seed(run_seed)
+		_level.boss.brain.set_seed(run_seed)
 		_bot = FightBot.new(_level, FightBot.Plan.ON_FOOT)
 		_level.add_child(_bot)
 	var now: int = Time.get_ticks_usec()
@@ -204,15 +205,8 @@ func _write() -> bool:
 	BotClock.restore()
 	Settings.configure_for_tests(Settings.DEFAULT_PATH)
 	Settings.discard_test_config(SETTINGS_PATH)
-	var dir: String = _out.get_base_dir()
-	if not DirAccess.dir_exists_absolute(dir):
-		DirAccess.make_dir_recursive_absolute(dir)
-	var file: FileAccess = FileAccess.open(_out, FileAccess.WRITE)
-	if file == null:
+	if not PerfSummary.write_log(_out, _lines):
 		push_error("fight_perf.gd: cannot write %s" % _out)
 		return false
-	for line: String in _lines:
-		file.store_line(line)
-	file.close()
 	print("fight_perf.gd: wrote %s (%d frames)" % [_out, _frame_times.size()])
 	return true
