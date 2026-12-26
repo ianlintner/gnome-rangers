@@ -264,7 +264,8 @@ func dismiss() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not dismiss_on_confirm or not is_visible_in_tree():
+	# A dismissed card lingers until the frame ends; it must not eat the next press.
+	if _dismissed or not dismiss_on_confirm or not is_visible_in_tree():
 		return
 	for action: StringName in CONFIRM_ACTIONS:
 		if event.is_action_pressed(action):
