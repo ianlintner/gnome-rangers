@@ -1,7 +1,7 @@
 extends GutTest
 ## Act II gate: headless [BriarBot] fights through the real game, Briar Hollow and Skarn.
-## Deterministic and fast-forwarded like `test_bot_fight.gd`. `BOT_SEED=<n>` measures another
-## seed (and skips the default-seed duration gates).
+## Deterministic and fast-forwarded like `test_bot_fight.gd`. `BOT_SEED=<n>` runs another
+## seed; the duration gates apply to every seed, and a non-integer value fails.
 
 const MAIN: PackedScene = preload("res://main.tscn")
 const SEED: int = 101
@@ -18,6 +18,8 @@ var _seed: int = SEED
 func before_each() -> void:
 	GameState.clear()
 	var override: String = OS.get_environment("BOT_SEED")
+	if not override.is_empty() and not override.is_valid_int():
+		fail_test("BOT_SEED must be an integer, got '%s'" % override)
 	_seed = override.to_int() if override.is_valid_int() else SEED
 	BotClock.fast_forward()
 	_main = MAIN.instantiate() as GameFlow
@@ -57,11 +59,7 @@ func _wait_for_navigation() -> void:
 
 
 func _start_bot(plan: BriarBot.Plan) -> void:
-	seed(_seed)
-	_level.boss.brain.set_seed(_seed)
-	var spot := _level.get_node("VanguardEncounter") as EncounterSpot
-	for index: int in spot.mobs.size():
-		spot.mobs[index].brain.set_seed(_seed + index + 1)
+	BriarBot.seed_fight(_level, _seed)
 	_bot = BriarBot.new(_level, plan)
 	_level.add_child(_bot)
 
@@ -108,8 +106,7 @@ func _fight(plan: BriarBot.Plan, low: float, high: float) -> void:
 	assert_eq(_bot.deaths, 0, "the bot never died")
 	assert_eq(_main.state_name(), &"victory")
 	assert_false(_level.fog_gate.is_sealed(), "the arena reopens")
-	if OS.get_environment("BOT_SEED") == "":
-		assert_between(_bot.fight_time(), low, high, _bot.summary_line())
+	assert_between(_bot.fight_time(), low, high, _bot.summary_line())
 	_acknowledge_expected_engine_warnings()
 
 
@@ -139,15 +136,35 @@ func test_bot_sips_the_flask_below_45_percent() -> void:
 func test_mounted_skarn_victory() -> void:
 	await _fight(BriarBot.Plan.MOUNTED, 60.0, 200.0)
 	assert_gt(_bot.hits[&"mounted_arrow"], 0, "arrows from the saddle landed")
-	assert_gt(_bot.hits[&"pounce"], 0, "pounces landed")
+	assert_gt(_bot.hits[&"volley_pounce"], 0, "a pounce punished a volley: " + _story())
+
+
+func test_an_arrow_counts_by_the_saddle_at_launch_not_at_impact() -> void:
+	_start_bot(BriarBot.Plan.ON_FOOT)
+	await get_tree().physics_frame
+	var player: Player = _level.player
+	assert_true(player.bow.begin_draw())
+	var arrow: Arrow = player.bow.fire(player, player.global_position + Vector3.UP, Vector3.FORWARD)
+	var info := DamageInfo.from_attack(arrow.hitbox.attack, player, &"player")
+	info.damage_type = &"arrow"
+	player.mount = _level.mount
+	_bot.call(&"_on_boss_hit", info)
+	player.mount = null
+	assert_eq(_bot.hits[&"arrow"], 1, "loosed on foot")
+	assert_eq(_bot.hits[&"mounted_arrow"], 0)
 
 
 func test_idle_death_respawns_in_briar_hollow_and_resets_skarn() -> void:
 	_start_bot(BriarBot.Plan.IDLE)
+	var standing := func() -> bool: return _bot.stage == BriarBot.Stage.STAND
+	assert_true(await _run_until(standing), "stood idle in the arena" + _story())
+	assert_true(_level.boss.engaged, "Skarn engaged the idle player")
+	assert_gte(_bot.engaged_at, 0.0, "the fight clock started")
 	var died: bool = await _run_until(func() -> bool: return _main.state_name() == &"dead")
 	print("seed=%d %s" % [_seed, _bot.summary_line()])
 	assert_true(died, "Skarn killed the idle player" + _story())
 	assert_lt(_bot.fight_time(), 40.0, "death comes quickly" + _story())
+	assert_eq(_bot.deaths, 1)
 	var player: Player = _level.player
 	var boss: BossBase = _level.boss
 	var ring := _level.get_node("ForwardCheckpoint") as Checkpoint

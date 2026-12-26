@@ -28,7 +28,9 @@ var cat: CatMount = null
 var input := BotInput.new()
 var game_time: float = 0.0
 ## Hits landed on Skarn by damage type.
-var hits: Dictionary = {&"melee": 0, &"arrow": 0, &"pounce": 0, &"mounted_arrow": 0}
+var hits: Dictionary = {
+	&"melee": 0, &"arrow": 0, &"pounce": 0, &"mounted_arrow": 0, &"volley_pounce": 0
+}
 var dodges: int = 0
 var flask_uses: int = 0
 var deaths: int = 0
@@ -42,6 +44,8 @@ var journal: PackedStringArray = []
 
 var _tactics: BotSkarnTactics = null
 var _approach: BotBriarApproach = null
+## True while the latest pounce was one started in a volley's recovery.
+var _volley_pounce: bool = false
 
 
 func _init(target_level: BriarHollow, bot_plan: Plan) -> void:
@@ -49,6 +53,15 @@ func _init(target_level: BriarHollow, bot_plan: Plan) -> void:
 	level = target_level
 	plan = bot_plan
 	process_physics_priority = -100
+
+
+## Seeds every RNG a fight draws on: the global one, Skarn's brain and each vanguard brain.
+static func seed_fight(target_level: BriarHollow, value: int) -> void:
+	seed(value)
+	target_level.boss.brain.set_seed(value)
+	var spot := target_level.get_node(^"VanguardEncounter") as EncounterSpot
+	for index: int in spot.mobs.size():
+		spot.mobs[index].brain.set_seed(value + index + 1)
 
 
 func _ready() -> void:
@@ -67,6 +80,8 @@ func _ready() -> void:
 	EventBus.boss_defeated.connect(_on_defeated)
 	EventBus.player_died.connect(_on_died)
 	EventBus.flask_used.connect(_on_flask)
+	EventBus.cat_pounced.connect(_on_pounce)
+	player.bow.fired.connect(_on_arrow_fired)
 
 
 func _exit_tree() -> void:
@@ -75,6 +90,7 @@ func _exit_tree() -> void:
 	EventBus.boss_defeated.disconnect(_on_defeated)
 	EventBus.player_died.disconnect(_on_died)
 	EventBus.flask_used.disconnect(_on_flask)
+	EventBus.cat_pounced.disconnect(_on_pounce)
 	release()
 
 
@@ -247,9 +263,26 @@ func view() -> Basis:
 
 func _on_boss_hit(info: DamageInfo) -> void:
 	var kind: StringName = info.damage_type
-	if kind == &"arrow" and player.mount != null:
+	if kind == &"arrow" and info.attack.get_meta(&"mounted", false):
 		kind = &"mounted_arrow"
 	hits[kind] = (hits.get(kind, 0) as int) + 1
+	if kind == &"pounce" and _volley_pounce:
+		hits[&"volley_pounce"] += 1
+
+
+## Each shot carries its own [AttackData] copy, so the saddle is recorded on it at the loose.
+func _on_arrow_fired(arrow: Arrow, _draw_ratio: float) -> void:
+	arrow.hitbox.attack.set_meta(&"mounted", player.mount != null)
+
+
+func _on_pounce() -> void:
+	var move: BossMoveData = boss.current_move
+	_volley_pounce = (
+		boss.runner.phase == AttackRunner.Phase.RECOVERY
+		and move != null
+		and move.id == &"javelin_volley"
+	)
+	note("pounce from %s recovery=%s" % [move.id if move != null else &"-", _volley_pounce])
 
 
 func _on_player_hit(info: DamageInfo) -> void:

@@ -14,9 +14,12 @@ const HEAL_SAFE_DISTANCE: float = 5.0
 ## loosing at the bow's full rate.
 const SHOT_REST: float = 3.5
 const FOLLOW_THROUGH: float = 0.1
+## In the saddle, seconds spent only riding after a loose, to steady the cat before the next draw.
+const SADDLE_SHOT_REST: float = 1.0
 
 var bot: BriarBot = null
 var _shot_rest: float = 0.0
+var _saddle_rest: float = 0.0
 var _orbit: float = 1.0
 var _orbit_age: float = 0.0
 
@@ -29,6 +32,7 @@ func step() -> void:
 	bot.keep_lock()
 	_orbit_age += bot.get_physics_process_delta_time()
 	_shot_rest -= bot.get_physics_process_delta_time()
+	_saddle_rest -= bot.get_physics_process_delta_time()
 	if _orbit_age >= 2.5:
 		_orbit_age = 0.0
 		var centre: Vector3 = bot.level.arena_center() - bot.player.global_position
@@ -134,11 +138,14 @@ func _saddle(ride: CatMount) -> void:
 	var circle: Vector3 = FightBot.side(_to_boss()) * _orbit
 	if _distance() > BOW_BAND.y:
 		circle += _to_boss().normalized()
-	if not bot.clear_shot():
+	if _saddle_rest > SADDLE_SHOT_REST - FOLLOW_THROUGH:
+		return  # keep the string hand still until the loose has registered
+	if _saddle_rest > 0.0 or not bot.clear_shot():
 		_ride(ride, circle, false)
 		return
 	_ride(ride, circle, false, true)
-	bot.shoot()
+	if bot.shoot():
+		_saddle_rest = SADDLE_SHOT_REST
 
 
 ## Punish: once an arrow has landed, pounce into a recovery (the volley's above all).
