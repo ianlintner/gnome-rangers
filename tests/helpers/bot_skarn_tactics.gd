@@ -138,6 +138,11 @@ func _saddle(ride: CatMount) -> void:
 	var circle: Vector3 = FightBot.side(_to_boss()) * _orbit
 	if _distance() > BOW_BAND.y:
 		circle += _to_boss().normalized()
+	_shoot_from_saddle(ride, circle)
+
+
+## Draws and looses while circling, resting the bow for a moment after each arrow.
+func _shoot_from_saddle(ride: CatMount, circle: Vector3) -> void:
 	if _saddle_rest > SADDLE_SHOT_REST - FOLLOW_THROUGH:
 		return  # keep the string hand still until the loose has registered
 	if _saddle_rest > 0.0 or not bot.clear_shot():
