@@ -80,10 +80,10 @@ func skarn_javelin_volley() -> void:
 	level.player_camera.lock_target = boss.lock_target
 	await _frames(60)
 	_force(boss, &"javelin_volley")
+	_hold_lanes_on_release(boss)
 	var released := func() -> bool: return boss.javelins.active_javelins().size() == 3
 	if not await _until(released, "the volley"):
 		return
-	_hold_lanes()
 	await _frames(5)
 	_report(boss)
 	_freeze()
@@ -109,12 +109,12 @@ func skarn_phase2_lunge() -> void:
 	bot.level.player_camera.lock_target = boss.lock_target
 	await _frames(45)
 	_force(boss, &"spear_lunge")
+	# The break below cancels the lunge and its lane: keep the lane, to show what was broken.
+	_hold_lanes_on_release(boss)
 	var dashing := func() -> bool: return boss.runner.phase == AttackRunner.Phase.ACTIVE
 	if not await _until(dashing, "the lunge"):
 		return
 	await _frames(6)
-	# The break cancels the lunge and its lane, so keep the lane to show what was interrupted.
-	_hold_lanes()
 	boss.poise.take_poise_damage(boss.poise.max_poise)
 	await _frames(8)
 	if bot.player.mount == null or not boss.poise.staggered:
@@ -148,6 +148,9 @@ func _mounted_fight() -> BriarBot:
 	var level: BriarHollow = await _start_act_two()
 	var bot := BriarBot.new(level, BriarBot.Plan.MOUNTED)
 	level.add_child(bot)
+	# Nothing is captured on the way in, and software frames would eat the wait budget.
+	var viewport := _flow().get_viewport() as SubViewport
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	BotClock.fast_forward()
 	var arrived: bool = await _until(
 		func() -> bool: return bot.stage == BriarBot.Stage.FIGHT and bot.player.mount != null,
@@ -156,6 +159,7 @@ func _mounted_fight() -> BriarBot:
 	bot.stage = BriarBot.Stage.DONE
 	bot.release()
 	BotClock.restore()
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	if not arrived:
 		return null
 	await _frames(20)
@@ -179,11 +183,20 @@ func _enter_phase_two(boss: Skarn) -> bool:
 	return done
 
 
-## Copies each lane telegraph without its script: the real one frees itself on a real-time
-## timer, sooner than one software-rendered frame, even while the tree is paused.
-func _hold_lanes() -> void:
-	for lane: Node in game.get_tree().get_nodes_in_group(LaneTelegraph.GROUP):
-		lane.get_parent().add_child(lane.duplicate(0))
+## Copies each lane telegraph, without its script, the moment the hit window opens: the real
+## one frees itself on a real-time timer, sooner than a software-rendered frame, even paused.
+## Connect after the move starts, so the telegraph's own handler has already lit the lanes.
+func _hold_lanes_on_release(boss: Skarn) -> void:
+	boss.runner.phase_changed.connect(
+		func(_phase: AttackRunner.Phase) -> void:
+			var lanes: Array[Node] = game.get_tree().get_nodes_in_group(LaneTelegraph.GROUP)
+			for lane: Node in lanes:
+				lane.get_parent().add_child(lane.duplicate(0))
+			print("Act2Shots: held %d lane telegraph(s)" % lanes.size())
+			if lanes.is_empty():
+				_fail("no lane telegraph at release"),
+		CONNECT_ONE_SHOT
+	)
 
 
 func _stand(player: Player, at: Vector3, facing: Vector3) -> void:
