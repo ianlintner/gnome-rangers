@@ -1,7 +1,8 @@
 extends Node
 ## Logs a full real on-foot fight on a LIVE Vulkan display: Grukk (`--act 1`, FightBot) or
 ## Skarn (`--act 2`, BriarBot).
-## fight_perf.sh never uses xvfb/lavapipe: only the dev box's Radeon numbers count.
+## Exits non-zero, so a run cannot pass by accident, when the adapter is a software renderer
+## (EXIT_SOFTWARE), the fight is not won (EXIT_INCOMPLETE) or the log cannot be written.
 ## Vsync is disabled and Engine.max_fps cleared, so per-frame samples measure raw throughput.
 ## factor 1 is real time; a >1 factor only shortens the wall-clock run (game time is sped up),
 ## every sample is still one real rendered frame, but the extra physics work makes those
@@ -12,6 +13,9 @@ const BRIAR_SEED: int = 101
 const DEFAULT_FACTOR: float = 1.0
 const MAX_SECONDS: float = 300.0
 const WARMUP_SECONDS: float = 3.0
+const EXIT_SOFTWARE: int = 4
+const EXIT_INCOMPLETE: int = 5
+const EXIT_WRITE_FAILED: int = 6
 const SETTINGS_PATH: String = "user://fight_perf_settings.cfg"
 
 const PerfSummary: Script = preload("res://tools/capture/perf_summary.gd")
@@ -21,8 +25,7 @@ var _bot: FightBot = null
 ## Act II only; exactly one of the two bots drives a run.
 var _briar_bot: BriarBot = null
 var _act: int = 1
-var _out: String = "res://docs/perf/final_fight_dev.txt"
-var _out_explicit: bool = false
+var _out: String = ""
 var _tier: String = "dev"
 var _factor: float = DEFAULT_FACTOR
 var _lines: PackedStringArray = PackedStringArray()
@@ -35,6 +38,11 @@ var _frames: int = 0
 
 func _ready() -> void:
 	_parse_args()
+	var adapter: String = RenderingServer.get_video_adapter_name()
+	if PerfSummary.is_software_adapter(adapter, RenderingServer.get_video_adapter_type()):
+		push_error("fight_perf.gd: '%s' is a software renderer, not perf evidence" % adapter)
+		get_tree().quit(EXIT_SOFTWARE)
+		return
 	var tier_value: int = Settings.TIER_DEV if _tier == "dev" else Settings.TIER_HIGH
 	_uncap_render_rate()
 	# Pin the tier through the same Settings path the real game uses (no parallel plumbing).
@@ -75,13 +83,7 @@ func _ready() -> void:
 	_lines.append(
 		(
 			"seed=%d tier=%s factor=%.1f vsync=off adapter=%s physics_tps=%d viewport=1280x720"
-			% [
-				run_seed,
-				_tier,
-				_factor,
-				RenderingServer.get_video_adapter_name(),
-				Engine.physics_ticks_per_second
-			]
+			% [run_seed, _tier, _factor, adapter, Engine.physics_ticks_per_second]
 		)
 	)
 	_lines.append(
@@ -100,7 +102,6 @@ func _parse_args() -> void:
 		if arg == "--out" and i + 1 < args.size():
 			i += 1
 			_out = args[i]
-			_out_explicit = true
 		elif arg == "--act" and i + 1 < args.size():
 			i += 1
 			_act = 2 if args[i] == "2" else 1
@@ -112,11 +113,7 @@ func _parse_args() -> void:
 			i += 1
 			_factor = maxf(float(args[i]), 0.01)
 		i += 1
-	if not _out_explicit:
-		var stem: String = "briar_fight" if _act == 2 else "final_fight"
-		_out = "res://docs/perf/%s_%s.txt" % [stem, _tier]
-	elif _out.ends_with("final_fight_fps.txt"):
-		_out = "res://docs/perf/final_fight_%s.txt" % _tier
+	_out = PerfSummary.log_path(_act, _tier, _out)
 
 
 func _uncap_render_rate() -> void:
@@ -154,18 +151,30 @@ func _process(_delta: float) -> void:
 		_lines.append(_row(elapsed, _frames / sample))
 		_sample_start_usec = now
 		_frames = 0
-	var done: bool = _bot_done() or _level.boss.health.is_dead()
-	if done or elapsed > MAX_SECONDS:
+	var boss_dead: bool = _level.boss.health.is_dead()
+	var timed_out: bool = elapsed > MAX_SECONDS
+	if boss_dead or timed_out or _bot_done() or _bot_deaths() > 0:
+		_started_usec = 0
+		var outcome: String = PerfSummary.outcome(boss_dead, _bot_deaths(), timed_out)
 		_lines.append(_row(elapsed, _frames / maxf(sample, 0.001)))
+		_lines.append("outcome=%s" % outcome)
 		_lines.append(PerfSummary.summary_line(_tier, PerfSummary.summarize(_frame_times)))
-		_write()
-		get_tree().quit(0)
+		if not _write():
+			get_tree().quit(EXIT_WRITE_FAILED)
+			return
+		if outcome != "victory":
+			push_error("fight_perf.gd: %s after %.1f s; not a full fight" % [outcome, elapsed])
+		get_tree().quit(0 if outcome == "victory" else EXIT_INCOMPLETE)
 
 
 func _bot_done() -> bool:
 	if _act == 2:
 		return _briar_bot.stage == BriarBot.Stage.DONE
 	return _bot.stage == FightBot.Stage.DONE
+
+
+func _bot_deaths() -> int:
+	return _briar_bot.deaths if _act == 2 else int(_level.player.health.is_dead())
 
 
 func _hits() -> Dictionary:
@@ -191,7 +200,7 @@ func _row(elapsed: float, fps: float) -> String:
 	)
 
 
-func _write() -> void:
+func _write() -> bool:
 	BotClock.restore()
 	Settings.configure_for_tests(Settings.DEFAULT_PATH)
 	Settings.discard_test_config(SETTINGS_PATH)
@@ -201,8 +210,9 @@ func _write() -> void:
 	var file: FileAccess = FileAccess.open(_out, FileAccess.WRITE)
 	if file == null:
 		push_error("fight_perf.gd: cannot write %s" % _out)
-		return
+		return false
 	for line: String in _lines:
 		file.store_line(line)
 	file.close()
 	print("fight_perf.gd: wrote %s (%d frames)" % [_out, _frame_times.size()])
+	return true

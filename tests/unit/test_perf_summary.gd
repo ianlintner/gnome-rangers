@@ -43,3 +43,30 @@ func test_summary_line_matches_contract() -> void:
 		PerfSummary.summary_line("dev", summary),
 		"tier=dev frames=2 avg_fps=66.67 p5_fps=50.00 min_fps=50.00"
 	)
+
+
+func test_software_renderers_are_not_perf_evidence() -> void:
+	var gpu: int = RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	var cpu: int = RenderingDevice.DEVICE_TYPE_CPU
+	assert_true(PerfSummary.is_software_adapter("llvmpipe (LLVM 19.1.7, 256 bits)", gpu))
+	assert_true(PerfSummary.is_software_adapter("Some Driver", cpu))
+	assert_true(PerfSummary.is_software_adapter("", gpu), "unknown adapter")
+	assert_false(PerfSummary.is_software_adapter("NVIDIA GeForce RTX 3080", gpu))
+	assert_false(PerfSummary.is_software_adapter("AMD Radeon 780M Graphics (RADV PHOENIX)", gpu))
+
+
+func test_only_a_won_fight_is_a_complete_run() -> void:
+	assert_eq(PerfSummary.outcome(true, 0, false), "victory")
+	assert_eq(PerfSummary.outcome(false, 1, false), "bot_died")
+	assert_eq(PerfSummary.outcome(true, 1, false), "bot_died", "a traded death is not a clean run")
+	assert_eq(PerfSummary.outcome(false, 0, true), "timeout")
+	assert_eq(PerfSummary.outcome(false, 0, false), "incomplete")
+
+
+func test_an_act_two_log_never_lands_on_the_act_one_baseline() -> void:
+	var legacy: String = "res://docs/perf/final_fight_fps.txt"
+	assert_eq(PerfSummary.log_path(1, "dev", legacy), "res://docs/perf/final_fight_dev.txt")
+	assert_eq(PerfSummary.log_path(2, "dev", legacy), legacy)
+	assert_eq(PerfSummary.log_path(1, "high", ""), "res://docs/perf/final_fight_high.txt")
+	assert_eq(PerfSummary.log_path(2, "dev", ""), "res://docs/perf/briar_fight_dev.txt")
+	assert_eq(PerfSummary.log_path(2, "dev", "C:/x/briar.txt"), "C:/x/briar.txt")

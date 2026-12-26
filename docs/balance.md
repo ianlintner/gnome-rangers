@@ -116,5 +116,21 @@ BOT_SEED=202 godot --headless -s addons/gut/gut_cmdln.gd -gconfig= \
 
 ## Briar Hollow DEV performance
 
-**Not measured yet.** `./tools/capture/fight_perf.sh --act 2 --tier dev --factor 1` needs the
-Radeon 780M, and the only runs so far fell back to llvmpipe (software), which is not evidence.
+Measured on 2026-12-26 on a Windows PC with an NVIDIA GeForce RTX 3080, with Ian's approval to use
+that machine: Godot 4.7.2, live Vulkan, 1280x720, DEV tier, real time, vsync off, seed 101. The
+bot won after 175.7 s. Full log: `docs/perf/briar_fight_dev.txt`.
+
+| Fight | Machine | avg fps | p5 fps | min fps | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| Skarn (Act II) | RTX 3080 | 785.6 | **585.1** | 11.3 | victory |
+| Grukk (Act I), for comparison | RTX 3080 | 852.4 | 612.8 | 30.8 | stopped at the 300 s limit, boss at 101 HP |
+| Grukk (Act I), earlier baseline | Radeon 780M | 168.1 | 116.4 | 33.0 | full fight |
+
+The 55 fps target was written for the Radeon 780M, which was not available for this run. Skarn's
+p5 is 4.5 % below Grukk's on the same card, which puts it at about 111 fps on the 780M. That is an
+estimate from the two Grukk runs, not a measurement.
+
+The lowest value is one 88 ms frame. It was not investigated.
+
+Reproduce with `tools/capture/fight_perf.sh --act 2 --tier dev --factor 1`. The run fails on a
+software renderer, a lost or unfinished fight, or a log that cannot be written.

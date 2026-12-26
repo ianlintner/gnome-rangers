@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Full-fight perf log: real on-foot Grukk (act 1) or Skarn (act 2) fight at 1280x720 on the LIVE Vulkan display.
-# Never use xvfb/lavapipe here -- only this host's Radeon numbers are valid perf evidence.
+# Needs a real GPU: the harness exits 4 on a software renderer, 5 when the fight is not won and
+# 6 when the log cannot be written.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
