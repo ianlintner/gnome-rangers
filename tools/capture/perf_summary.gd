@@ -13,6 +13,51 @@ const FIELDS: Array[StringName] = [&"frames", &"avg_fps", &"p5_fps", &"min_fps"]
 
 const P5_QUANTILE: float = 0.95
 
+## Vulkan drivers that render on the CPU; their numbers say nothing about a GPU.
+const SOFTWARE_ADAPTERS: Array[String] = ["llvmpipe", "lavapipe", "swiftshader", "basic render"]
+
+
+## True when `adapter` renders on the CPU, by device type or by driver name.
+static func is_software_adapter(adapter: String, device_type: int) -> bool:
+	if adapter.is_empty() or device_type == RenderingDevice.DEVICE_TYPE_CPU:
+		return true
+	return SOFTWARE_ADAPTERS.any(
+		func(word: String) -> bool: return adapter.to_lower().contains(word)
+	)
+
+
+## How a run ended. Only `victory` is a full fight and so valid perf evidence.
+static func outcome(boss_dead: bool, bot_deaths: int, timed_out: bool) -> String:
+	if bot_deaths > 0:
+		return "bot_died"
+	if boss_dead:
+		return "victory"
+	return "timeout" if timed_out else "incomplete"
+
+
+## Log path for a run. The legacy `final_fight_fps.txt` name only ever meant the Act I fight.
+static func log_path(act: int, tier: String, requested: String) -> String:
+	if requested.is_empty():
+		return "res://docs/perf/%s_%s.txt" % ["briar_fight" if act == 2 else "final_fight", tier]
+	if act == 1 and requested.ends_with("final_fight_fps.txt"):
+		return "res://docs/perf/final_fight_%s.txt" % tier
+	return requested
+
+
+## Writes `lines` to `path` and reads them back. False on any failure, including a write that
+## only fails once the buffer reaches the disk (full disk, file size limit).
+static func write_log(path: String, lines: PackedStringArray) -> bool:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var text: String = "\n".join(lines) + "\n"
+	var stored: bool = file.store_string(text)
+	file.flush()
+	var error: Error = file.get_error()
+	file.close()
+	return stored and error == OK and FileAccess.get_file_as_string(path) == text
+
 
 ## Summarises per-frame render times. Returns zeros when there are no usable samples.
 static func summarize(frame_times: Array[float]) -> Dictionary:
