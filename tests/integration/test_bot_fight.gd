@@ -79,6 +79,13 @@ func _wait_for_navigation() -> void:
 func _start_bot(plan: FightBot.Plan) -> void:
 	seed(_seed)
 	_level.boss.brain.set_seed(_seed)
+	# Every mob has its own RNG, randomly seeded at spawn: seed each one too, or their move
+	# picks and strafe direction differ from run to run.
+	var mob_seed: int = _seed
+	for spot: EncounterSpot in _spots():
+		for mob: MobBase in spot.mobs:
+			mob_seed += 1
+			mob.brain.set_seed(mob_seed)
 	_bot = FightBot.new(_level, plan)
 	_bot.metrics.run_seed = _seed
 	_level.add_child(_bot)

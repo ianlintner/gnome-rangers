@@ -15,7 +15,7 @@ func drive_cat(gallop: bool, aiming: bool = false) -> void:
 
 ## Leaves the saddle when `interact` is pressed.
 func try_dismount() -> bool:
-	if not Input.is_action_just_pressed(&"interact"):
+	if not InputSwallow.just_pressed(&"interact"):
 		return false
 	return state_machine.transition_to(&"Dismounting")
 
@@ -29,7 +29,7 @@ func try_mounted_aim() -> bool:
 
 ## Asks the cat to pounce at the lock-on target when the heavy-attack button is pressed.
 func try_pounce() -> bool:
-	if not Input.is_action_just_pressed(&"attack_heavy"):
+	if not InputSwallow.just_pressed(&"attack_heavy"):
 		return false
 	return cat.request_pounce(player.lock_selector.current_target)
 

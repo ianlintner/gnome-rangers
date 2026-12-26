@@ -20,11 +20,11 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if Input.is_action_just_pressed(&"lock_on"):
+	if InputSwallow.just_pressed(&"lock_on"):
 		toggle()
-	elif Input.is_action_just_pressed(&"lock_switch_left"):
+	elif InputSwallow.just_pressed(&"lock_switch_left"):
 		switch_target(1)
-	elif Input.is_action_just_pressed(&"lock_switch_right"):
+	elif InputSwallow.just_pressed(&"lock_switch_right"):
 		switch_target(-1)
 	tick(delta)
 	_publish_candidate_prompt()

@@ -27,7 +27,7 @@ func physics_update(delta: float) -> void:
 	if runner.current == null:
 		state_machine.transition_to(&"Idle")
 		return
-	if Input.is_action_just_pressed(&"attack_light"):
+	if InputSwallow.just_pressed(&"attack_light"):
 		_buffer_left = player.moveset.input_buffer_time
 	else:
 		_buffer_left = maxf(_buffer_left - delta, 0.0)
