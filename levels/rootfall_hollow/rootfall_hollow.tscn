@@ -2027,7 +2027,7 @@ wind = false
 script = ExtResource("25_n454s")
 
 [node name="ForwardCheckpoint" type="Node3D" parent="." unique_id=1113492031 instance=ExtResource("24_d3ssi")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, -229)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, -228)
 script = ExtResource("25_n454s")
 
 [node name="PlayerStart" type="Marker3D" parent="." unique_id=383481633]

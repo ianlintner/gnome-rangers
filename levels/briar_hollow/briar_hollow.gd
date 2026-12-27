@@ -6,7 +6,21 @@ extends RootfallHollow
 ## published spawn transform and the render tiers come from [RootfallHollow]; this script moves
 ## the cat to the hollow's start and regrades the private environment copy to dusk.
 
-const DUSK_AMBIENT_COLOR := Color(0.36, 0.32, 0.52, 1.0)
+## Dusk shadow fill, both tiers: a warm mauve ambient taken from the colour itself (the shared
+## environment takes ambient from the sky, which ignores the colour), softer sun shadows and a
+## slight contrast lift, so the black cat and the ranger do not sink into the foreground.
+const DUSK_AMBIENT_COLOR := Color(0.66, 0.52, 0.6, 1.0)
+const DUSK_AMBIENT_ENERGY: float = 1.6
+const DUSK_SHADOW_OPACITY: float = 0.72
+const DUSK_CONTRAST: float = 0.93
+## Shadowless warm fill from behind the usual camera, for shape on dark fur and leather.
+const DUSK_FILL_COLOR := Color(1.0, 0.8, 0.66, 1.0)
+const DUSK_FILL_ENERGY: float = 1.1
+const DUSK_FILL_ANGLES_DEG := Vector3(-25.0, 25.0, 0.0)
+const DUSK_SHEEN_COLOR := Color(0.9, 0.78, 0.7, 1.0)
+const DUSK_SHEEN_STRENGTH: float = 0.45
+const DUSK_SHEEN_POWER: float = 1.4
+const DUSK_SHEEN_FLOOR: float = 0.6
 const DUSK_FOG_LIGHT_COLOR := Color(0.93, 0.62, 0.38, 1.0)
 const DUSK_FOG_ALBEDO := Color(0.66, 0.52, 0.5, 1.0)
 
@@ -15,11 +29,43 @@ func apply_quality_tier(tier: int) -> void:
 	super(tier)
 	# `super` installed a fresh private copy, so the shared `forest_day.tres` stays untouched.
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = DUSK_AMBIENT_COLOR
+	environment.ambient_light_energy = DUSK_AMBIENT_ENERGY
+	environment.adjustment_contrast = DUSK_CONTRAST
 	environment.fog_light_color = DUSK_FOG_LIGHT_COLOR
 	environment.volumetric_fog_albedo = DUSK_FOG_ALBEDO
+	($Sun as DirectionalLight3D).shadow_opacity = DUSK_SHADOW_OPACITY
+	_add_dusk_fill()
+
+
+func _add_dusk_fill() -> void:
+	if has_node(^"DuskFill"):
+		return
+	var fill := DirectionalLight3D.new()
+	fill.name = "DuskFill"
+	fill.light_color = DUSK_FILL_COLOR
+	fill.light_energy = DUSK_FILL_ENERGY
+	fill.light_volumetric_fog_energy = 0.0
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	fill.rotation_degrees = DUSK_FILL_ANGLES_DEG
+	add_child(fill)
 
 
 func _spawn_actors() -> void:
 	super()
 	mount.global_position = BriarLayout.MOUNT_START_POS
+	_add_dusk_sheen()
+
+
+## A broad, faint warm rim over this level's cat only: its matte-black fur takes no ambient
+## fill, so without it the body is one flat shape. The imported materials stay untouched.
+func _add_dusk_sheen() -> void:
+	var sheen := ShaderMaterial.new()
+	sheen.shader = ActorFigureGround.RIM_SHADER
+	sheen.set_shader_parameter(&"rim_color", DUSK_SHEEN_COLOR)
+	sheen.set_shader_parameter(&"rim_strength", DUSK_SHEEN_STRENGTH)
+	sheen.set_shader_parameter(&"rim_power", DUSK_SHEEN_POWER)
+	sheen.set_shader_parameter(&"rim_shadow_floor", DUSK_SHEEN_FLOOR)
+	for node: Node in mount.model.find_children("*", "MeshInstance3D", true, false):
+		(node as MeshInstance3D).material_overlay = sheen

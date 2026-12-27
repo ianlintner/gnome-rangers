@@ -150,6 +150,20 @@ func test_skarn_gate_seals_keeps_music_and_opens_on_defeat() -> void:
 	assert_false(gate.is_sealed())
 
 
+func test_the_cat_wears_a_dusk_sheen_without_editing_its_materials() -> void:
+	var cat: CatMount = _level.mount
+	var meshes: Array[Node] = cat.model.find_children("*", "MeshInstance3D", true, false)
+	assert_gt(meshes.size(), 0)
+	for node: Node in meshes:
+		var sheen := (node as MeshInstance3D).material_overlay as ShaderMaterial
+		assert_not_null(sheen, node.name)
+		assert_eq(sheen.shader, ActorFigureGround.RIM_SHADER)
+	var plain: CatMount = load("res://actors/mount/cat_mount.tscn").instantiate() as CatMount
+	add_child_autofree(plain)
+	for node: Node in plain.model.find_children("*", "MeshInstance3D", true, false):
+		assert_null((node as MeshInstance3D).material_overlay, "other cats are untouched")
+
+
 func test_quality_tiers_take_ints_and_keep_dusk_private() -> void:
 	var shared: Environment = load("res://fx/environment/forest_day.tres") as Environment
 	var shared_ambient: Color = shared.ambient_light_color
@@ -160,6 +174,12 @@ func test_quality_tiers_take_ints_and_keep_dusk_private() -> void:
 		)
 		assert_ne(environment, shared)
 		assert_eq(environment.ambient_light_color, BriarHollow.DUSK_AMBIENT_COLOR)
+		assert_eq(environment.ambient_light_source, Environment.AMBIENT_SOURCE_COLOR)
+		assert_almost_eq(environment.ambient_light_energy, BriarHollow.DUSK_AMBIENT_ENERGY, 0.0001)
 		assert_eq(environment.fog_light_color, BriarHollow.DUSK_FOG_LIGHT_COLOR)
 		assert_eq(environment.sdfgi_enabled, tier == RootfallHollow.QualityTier.HIGH)
+		var fill := _level.get_node(^"DuskFill") as DirectionalLight3D
+		assert_false(fill.shadow_enabled, "the fill never casts a second shadow")
+	assert_eq(_level.find_children("DuskFill*", "DirectionalLight3D", false, false).size(), 1)
 	assert_eq(shared.ambient_light_color, shared_ambient)
+	assert_eq(shared.ambient_light_source, Environment.AMBIENT_SOURCE_SKY, "shared untouched")
