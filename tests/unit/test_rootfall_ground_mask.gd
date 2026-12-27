@@ -58,6 +58,29 @@ func test_litter_sits_beside_the_trail_not_on_it() -> void:
 	assert_lt(RootfallGroundMask.sample(start + side * 40.0).g, 0.05, "open forest is quiet")
 
 
+## The ring stands off the painted trail, with the trail's feather reaching its inner rim.
+func test_forward_camp_sits_on_the_trail_edge() -> void:
+	var camp := Vector2(
+		RootfallLayout.FORWARD_CHECKPOINT_POS.x, RootfallLayout.FORWARD_CHECKPOINT_POS.z
+	)
+	var glade: Vector2 = RootfallLayout.PATH_XZ[RootfallLayout.GLADE_INDICES[2]]
+	assert_lt(RootfallGroundMask.sample(camp).r, 0.05, "centre of the ring is off the trail")
+	var rim: Vector2 = camp.move_toward(glade, 2.5)
+	assert_gt(RootfallGroundMask.sample(rim).r, 0.1, "inner rim meets the trail")
+
+
+## The trail must be dark enough to tell from the leaf-litter shoulders beside it.
+func test_shipped_trail_is_darker_than_the_litter_beside_it() -> void:
+	var level: Node = SHIPPED.instantiate()
+	add_child_autofree(level)
+	var mesh := level.get_node("Ground/Mesh") as MeshInstance3D
+	var material := (mesh.mesh as PlaneMesh).material as ShaderMaterial
+	var tint: Variant = material.get_shader_parameter(&"trail_tint")
+	assert_not_null(tint, "the level sets its own trail tint")
+	if tint != null:
+		assert_lt((tint as Color).get_luminance(), 0.25)
+
+
 func test_arena_is_calm_and_clear_of_trail_and_litter() -> void:
 	var centre := Vector2(RootfallLayout.ARENA_CENTER.x, RootfallLayout.ARENA_CENTER.z)
 	for offset: Vector2 in [

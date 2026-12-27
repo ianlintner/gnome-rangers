@@ -93,7 +93,7 @@ shader_parameter/ground_scale = null
 shader_parameter/litter_scale = null
 shader_parameter/ground_tint = null
 shader_parameter/litter_tint = null
-shader_parameter/trail_tint = null
+shader_parameter/trail_tint = Color(0.29, 0.215, 0.15, 1)
 shader_parameter/normal_near = null
 shader_parameter/normal_far_share = null
 shader_parameter/normal_fade_begin = null
@@ -2027,7 +2027,7 @@ wind = false
 script = ExtResource("25_n454s")
 
 [node name="ForwardCheckpoint" type="Node3D" parent="." unique_id=1113492031 instance=ExtResource("24_d3ssi")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, -229)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0, -228)
 script = ExtResource("25_n454s")
 
 [node name="PlayerStart" type="Marker3D" parent="." unique_id=383481633]
