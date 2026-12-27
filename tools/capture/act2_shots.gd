@@ -5,12 +5,12 @@ extends RefCounted
 ## Rootfall Hollow; the other five boot Briar Hollow through `GameFlow.start_act_two()`.
 
 const SEED: int = 101
-## Physics-frame limits for staging waits, so a broken setup fails fast.
-const NAV_FRAMES: int = 240
-const MOUNT_FRAMES: int = 300
 const MOVE_PATH: String = "res://actors/bosses/briar_hunter/moves/%s.tres"
 
 var game: Node = null
+## Physics-frame limits for staging waits, so a broken setup fails fast (tests zero them).
+var nav_frames: int = 240
+var mount_frames: int = 300
 
 
 func _init(game_capture: Node) -> void:
@@ -24,6 +24,8 @@ func run(shot_name: StringName) -> void:
 ## The mist curtain from about 25 m down the approach.
 func fog_gate_curtain() -> void:
 	var level: BriarHollow = await _start_act_two()
+	if level == null:
+		return
 	var eye: Vector3 = BriarLayout.GATE_POS + Vector3(0.0, 0.0, 25.0)
 	_stand(level.player, eye, BriarLayout.GATE_POS)
 	level.mount.global_position = eye + Vector3(2.4, 0.0, -3.0)
@@ -61,6 +63,8 @@ func flask_heal_hud() -> void:
 
 func briar_approach_dusk() -> void:
 	var level: BriarHollow = await _start_act_two()
+	if level == null:
+		return
 	var glade: Vector3 = BriarLayout.path_point(BriarLayout.GLADE_INDICES[0])
 	var eye: Vector3 = glade + (BriarLayout.path_point(3) - glade).normalized() * 13.0
 	_stand(level.player, eye, glade)
@@ -71,6 +75,8 @@ func briar_approach_dusk() -> void:
 ## The Phase 2 three-lane fan at release: lanes flashing, javelins just out of his hand.
 func skarn_javelin_volley() -> void:
 	var level: BriarHollow = await _start_act_two()
+	if level == null:
+		return
 	var boss: Skarn = level.boss as Skarn
 	var player: Player = level.player
 	var centre: Vector3 = BriarLayout.ARENA_CENTER
@@ -86,7 +92,7 @@ func skarn_javelin_volley() -> void:
 	_force(boss, &"javelin_volley")
 	_hold_lanes_on_release(boss)
 	var released := func() -> bool: return boss.javelins.active_javelins().size() == 3
-	if not await _until(released, "the volley"):
+	if not await _until(released, "the volley") or game.get(&"_failed"):
 		return
 	await _frames(14)  # clear of his body; the held lanes stay
 	_report(boss)
@@ -116,7 +122,7 @@ func skarn_phase2_lunge() -> void:
 	# The break below cancels the lunge and its lane: keep the lane, to show what was broken.
 	_hold_lanes_on_release(boss)
 	var dashing := func() -> bool: return boss.runner.phase == AttackRunner.Phase.ACTIVE
-	if not await _until(dashing, "the lunge"):
+	if not await _until(dashing, "the lunge") or game.get(&"_failed"):
 		return
 	await _frames(6)
 	boss.poise.take_poise_damage(boss.poise.max_poise)
@@ -135,6 +141,7 @@ func _flow() -> GameFlow:
 	return game.get(&"_game") as GameFlow
 
 
+## Null, with the capture marked failed, when the navmesh never arrives: callers stop there.
 func _start_act_two() -> BriarHollow:
 	var flow: GameFlow = _flow()
 	flow.start_act_two()
@@ -142,6 +149,7 @@ func _start_act_two() -> BriarHollow:
 	BriarBot.seed_fight(level, SEED)
 	if not await _wait_for_navigation(level):
 		_fail("the Briar Hollow navmesh never reached the map")
+		return null
 	await _frames(30)
 	return level
 
@@ -154,7 +162,7 @@ func _wait_for_navigation(level: BriarHollow) -> bool:
 	tree.paused = true
 	NavigationServer3D.map_set_use_async_iterations(map, false)
 	var ready: bool = false
-	for _frame: int in range(NAV_FRAMES):
+	for _frame: int in range(nav_frames):
 		await tree.physics_frame
 		var path: PackedVector3Array = NavigationServer3D.map_get_path(
 			map, level.player.global_position, goal, true
@@ -171,6 +179,8 @@ func _wait_for_navigation(level: BriarHollow) -> bool:
 ## Null, with the capture marked failed, when the saddle or the engagement does not happen.
 func _mounted_fight() -> BriarHollow:
 	var level: BriarHollow = await _start_act_two()
+	if level == null:
+		return null
 	var player: Player = level.player
 	var cat: CatMount = level.mount
 	var boss: Skarn = level.boss as Skarn
@@ -181,10 +191,13 @@ func _mounted_fight() -> BriarHollow:
 	if not cat.attach_rider(player):
 		_fail("the cat refused the rider")
 		return null
-	for _frame: int in range(MOUNT_FRAMES):
+	for _frame: int in range(mount_frames):
 		if cat.rider_seated:
 			break
 		await _frames(1)
+	if not cat.rider_seated:
+		_fail("the ranger never reached the saddle: %s" % cat.state_machine.current_state_name)
+		return null
 	level.fog_gate.call(&"_on_body_entered", player)
 	_silence(boss)
 	level.player_camera.lock_target = boss.lock_target
@@ -215,9 +228,10 @@ func _enter_phase_two(boss: Skarn) -> bool:
 			boss.phase_controller.phase == 2
 			and boss.state_machine.current_state_name == &"Approach"
 		)
-	var done: bool = await _until(roared, "the roar")
+	if not await _until(roared, "the roar"):
+		return false
 	_silence(boss)
-	return done
+	return true
 
 
 ## Copies each lane telegraph, without its script, the moment the hit window opens: the real

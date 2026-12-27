@@ -20,6 +20,8 @@ const GROUND_MASK_PATH: String = "res://levels/rootfall_hollow/ground_mask.res"
 const FLOOR_SHADER_PATH: String = "res://fx/shaders/forest_floor.gdshader"
 const ENVIRONMENT_PATH: String = "res://fx/environment/forest_day.tres"
 const TEXTURES: String = "res://assets/textures/%s/%s_%s.jpg"
+## Darker than the shader default, so the trail edge reads against the brown leaf litter.
+const TRAIL_TINT := Color(0.29, 0.215, 0.15)
 
 ## Direction the sun's light travels: steep, toward +Z so the player looks into the beams.
 const SUN_DIRECTION := RootfallCanopy.SUN_DIRECTION
@@ -156,6 +158,7 @@ func _ground_material() -> ShaderMaterial:
 	material.set_shader_parameter("litter_normal", load(TEXTURES % [litter, litter, "nor_gl"]))
 	material.set_shader_parameter("litter_rough", load(TEXTURES % [litter, litter, "Rough"]))
 	material.set_shader_parameter("blend_mask", load(GROUND_MASK_PATH))
+	material.set_shader_parameter("trail_tint", TRAIL_TINT)
 	var rect: Rect2 = RootfallLayout.GROUND_RECT
 	material.set_shader_parameter(
 		"mask_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
