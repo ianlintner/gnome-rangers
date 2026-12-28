@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run both scripted fights of a browser benchmark export in real Chrome on a Mac and gate the
-# frame times. Exits non-zero unless both acts are won, median_fps >= 55, min_1s_fps >= 30 and
-# no frame took more than 100 ms.
+# frame times. Exits non-zero unless both acts are won, median_fps >= 55, min_1s_fps >= 30, no
+# frame took more than 100 ms, no shader was linked mid-fight and every sound was in WebAudio.
 #
 # The export must use res://tools/web_bench/web_boot.tscn as its main scene and the
 # gl_compatibility renderer. Headless Linux numbers mean nothing here.

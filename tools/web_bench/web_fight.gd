@@ -12,6 +12,7 @@ const SETTINGS_PATH: String = "user://web_bench_settings.cfg"
 const GAME_SCENE: PackedScene = preload("res://main.tscn")
 const PerfSummary: Script = preload("res://tools/capture/perf_summary.gd")
 const WebBoot := preload("res://tools/web_bench/web_boot.gd")
+const FrameStats := preload("res://tools/web_bench/frame_stats.gd")
 
 var _level: RootfallHollow = null
 var _bot: FightBot = null
@@ -23,7 +24,9 @@ var _lines: PackedStringArray = PackedStringArray()
 var _frame_ms: Array[float] = []
 var _window_ms: float = 0.0
 var _window_frames: int = 0
-var _min_window_fps: float = INF
+## The boss loop heard during the fight and how many sounds were in WebAudio before it.
+var _boss_loop: String = "none"
+var _sounds_registered: int = 0
 var _started_usec: int = 0
 var _last_usec: int = 0
 
@@ -46,6 +49,7 @@ func _ready() -> void:
 	game.show_first_run_tutorial = false
 	add_child(game)
 	await _wait_for_warmup(game)
+	_count_registered_sounds()
 	_publish("status", "fighting")
 	if _act == 2:
 		game.start_act_two()
@@ -59,7 +63,7 @@ func _ready() -> void:
 	_last_usec = _started_usec
 	_lines.append(
 		(
-			"act=%d seed=%d adapter=%s viewport=%s"
+			"run act=%d seed=%d adapter=%s viewport=%s"
 			% [
 				_act,
 				_run_seed(),
@@ -78,6 +82,7 @@ func _process(_delta: float) -> void:
 	var elapsed: float = float(now - _started_usec) / 1000000.0
 	var delta_ms: float = float(now - _last_usec) / 1000.0
 	_last_usec = now
+	_note_boss_loop()
 	if elapsed >= WARMUP_SECONDS:
 		_record(elapsed, delta_ms)
 	var boss_dead: bool = _level.boss.health.is_dead()
@@ -97,6 +102,19 @@ func _wait_for_warmup(game: GameFlow) -> void:
 	var warmup: Object = game.get(&"web_warmup")
 	if warmup != null and not warmup.get(&"is_done"):
 		await Signal(warmup, &"finished")
+
+
+## Taken before the fight starts, so a first play cannot have registered anything.
+func _count_registered_sounds() -> void:
+	for path: String in WebWarmup.sound_paths():
+		if AudioServer.is_stream_registered_as_sample(load(path) as AudioStream):
+			_sounds_registered += 1
+
+
+func _note_boss_loop() -> void:
+	var player: AudioStreamPlayer = MusicDirector.boss_player()
+	if player.playing:
+		_boss_loop = player.stream.resource_path.get_file()
 
 
 func _uncap_render_rate() -> void:
@@ -143,7 +161,6 @@ func _record(elapsed: float, delta_ms: float) -> void:
 	if _window_ms < 1000.0:
 		return
 	var fps: float = _window_frames * 1000.0 / _window_ms
-	_min_window_fps = minf(_min_window_fps, fps)
 	var worst: float = 0.0
 	for index: int in range(_frame_ms.size() - _window_frames, _frame_ms.size()):
 		worst = maxf(worst, _frame_ms[index])
@@ -168,6 +185,7 @@ func _record(elapsed: float, delta_ms: float) -> void:
 
 
 func _finish(outcome: String) -> void:
+	var min_1s: float = FrameStats.min_one_second_fps(_frame_ms)
 	var sorted: Array[float] = _frame_ms.duplicate()
 	sorted.sort()
 	var count: int = sorted.size()
@@ -180,11 +198,14 @@ func _finish(outcome: String) -> void:
 		worst = sorted[count - 1]
 	var over_50: int = sorted.filter(func(ms: float) -> bool: return ms > 50.0).size()
 	var over_100: int = sorted.filter(func(ms: float) -> bool: return ms > 100.0).size()
+	_lines.append("act=%d" % _act)
 	_lines.append("outcome=%s" % outcome)
 	_lines.append("frames=%d" % count)
-	_lines.append("median_fps=%.2f" % median)
-	_lines.append("p5_fps=%.2f" % p95)
-	_lines.append("min_1s_fps=%.2f" % (0.0 if is_inf(_min_window_fps) else _min_window_fps))
+	_lines.append("median_fps=%s" % FrameStats.floor_2(median))
+	_lines.append("p5_fps=%s" % FrameStats.floor_2(p95))
+	_lines.append("min_1s_fps=%s" % FrameStats.floor_2(min_1s))
+	_lines.append("sounds_registered=%d/%d" % [_sounds_registered, WebWarmup.sound_paths().size()])
+	_lines.append("boss_loop_played=%s" % _boss_loop)
 	_lines.append("max_frame_ms=%.2f" % worst)
 	_lines.append("frames_gt_50ms=%d" % over_50)
 	_lines.append("frames_gt_100ms=%d" % over_100)

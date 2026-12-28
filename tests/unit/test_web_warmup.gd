@@ -7,6 +7,7 @@ const RING_SCENE: PackedScene = preload("res://fx/hit_feedback/stagger_ring.tscn
 const LANE_SCENE: PackedScene = preload("res://fx/telegraph/lane_telegraph.tscn")
 const SKARN_SCENE: PackedScene = preload("res://actors/bosses/briar_hunter/skarn.tscn")
 const GRUKK_SCENE: PackedScene = preload("res://actors/bosses/orc_brute/grukk.tscn")
+const FrameStats := preload("res://tools/web_bench/frame_stats.gd")
 
 
 func test_warmup_finishes_and_leaves_no_nodes_behind() -> void:
@@ -85,3 +86,89 @@ func test_lane_fill_grows_without_rebuilding_meshes() -> void:
 	for node: Node in lane.find_children("*", "MeshInstance3D", true, false):
 		after.append((node as MeshInstance3D).mesh)
 	assert_eq(after, meshes, "the same static meshes")
+
+
+## Every level and actor the game builds, compared with what the warmup drew, in the browser's
+## tier: a mesh made in `_ready`, a MultiMesh or a next pass left out would compile mid-fight.
+func test_warmup_draws_every_variant_the_game_builds() -> void:
+	RootfallHollow.web_tier_override = 1
+	var warmup: WebWarmup = add_child_autofree(WebWarmup.new()) as WebWarmup
+	await wait_for_signal(warmup.finished, 60.0)
+	var drawn: Array = warmup.drawn_signatures()
+	for path: String in WebWarmup.LEVEL_PATHS + WebWarmup.ACTOR_PATHS:
+		var scene: Node = add_child_autofree((load(path) as PackedScene).instantiate())
+		var missing: Array[String] = []
+		for node: Node in scene.find_children("*", "GeometryInstance3D", true, false):
+			var geometry := node as GeometryInstance3D
+			if geometry is GPUParticles3D or WebWarmup._mesh_of(geometry) == null:
+				continue
+			if not drawn.has(WebWarmup.signature(geometry)):
+				missing.append(String(scene.get_path_to(node)))
+		assert_eq(missing, [] as Array[String], path)
+		scene.process_mode = Node.PROCESS_MODE_DISABLED
+	RootfallHollow.web_tier_override = -1
+
+
+func test_warmup_registers_every_sound_before_it_finishes() -> void:
+	var registered: Array[AudioStream] = []
+	var warmup := WebWarmup.new()
+	warmup.registers_sounds = true
+	warmup.sound_registrar = func(stream: AudioStream) -> void: registered.append(stream)
+	add_child_autofree(warmup)
+	await wait_for_signal(warmup.finished, 60.0)
+	var paths: Array[String] = WebWarmup.sound_paths()
+	assert_has(paths, "res://assets/audio/skarn_loop.wav")
+	assert_eq(registered.size(), paths.size())
+	for path: String in paths:
+		assert_has(registered, load(path) as AudioStream, path)
+
+
+func test_the_unused_spark_emitter_stays_idle() -> void:
+	SparkBurst.cpu_override = 1
+	var burst: SparkBurst = add_child_autofree(BURST_SCENE.instantiate()) as SparkBurst
+	var gpu := burst.get_node(^"GPU") as GPUParticles3D
+	var amount: int = gpu.amount
+	assert_false(gpu.emitting, "idle from the start")
+	burst.play(Vector3.ZERO, 20.0)
+	assert_false(gpu.emitting)
+	assert_false(gpu.visible)
+	assert_eq(gpu.amount, amount, "its buffers are never rebuilt")
+	assert_true((burst.get_node(^"CPU") as CPUParticles3D).emitting)
+	SparkBurst.cpu_override = -1
+
+
+func test_a_null_phase_does_not_stop_the_effect_preload() -> void:
+	var boss: BossBase = SKARN_SCENE.instantiate() as BossBase
+	var later := BossPhaseData.new()
+	var move := BossMoveData.new()
+	move.windup_vfx_path = "res://fx/boss_vfx/death_burst.tscn"
+	later.moveset_override = [move] as Array[BossMoveData]
+	boss.phases = [null, later] as Array[BossPhaseData]
+	add_child_autofree(boss)
+	var cache: Dictionary = boss.get(&"_vfx_scenes")
+	assert_true(cache.get(move.windup_vfx_path) is PackedScene)
+	for base: BossMoveData in boss.base_moves:
+		if not base.windup_vfx_path.is_empty():
+			assert_true(cache.get(base.windup_vfx_path) is PackedScene, base.windup_vfx_path)
+
+
+func test_the_slowest_second_is_found_wherever_it_starts() -> void:
+	var frames: Array[float] = []
+	for _i: int in 90:
+		frames.append(1000.0 / 60.0)
+	for _i: int in 20:
+		frames.append(50.0)
+	for _i: int in 90:
+		frames.append(1000.0 / 60.0)
+	assert_almost_eq(FrameStats.min_one_second_fps(frames), 20.0, 0.01)
+
+
+func test_a_slow_tail_counts_and_rates_are_never_rounded_up() -> void:
+	var frames: Array[float] = []
+	for _i: int in 60:
+		frames.append(1000.0 / 60.0)
+	for _i: int in 10:
+		frames.append(100.0)
+	assert_almost_eq(FrameStats.min_one_second_fps(frames), 10.0, 0.01)
+	assert_eq(FrameStats.floor_2(29.999), "29.99")
+	assert_eq(FrameStats.min_one_second_fps([] as Array[float]), 0.0)

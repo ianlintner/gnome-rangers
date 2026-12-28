@@ -3,17 +3,21 @@ extends Node
 ## Draws every shader, material and effect of both acts once at boot, behind a loading cover,
 ## so the browser compiles them before a fight instead of in the middle of one.
 ##
-## The work is sliced over frames. A tiny rig in its own world is lit like each level; the
-## level and actor scenes are only instantiated, never added to the tree, so none of their
-## scripts run. Every drawn material stays referenced for the rest of the run: once the last
-## material of a kind is freed, Godot frees its shader and the browser compiles it again.
+## Effects, actors and levels enter a tiny rig in its own world with their scripts running, so
+## the materials and meshes they create in `_ready` exist. Each piece of geometry is copied in
+## front of the camera with its own mesh, overrides and instancing, and drawn under each
+## level's real lights. Every drawn material stays referenced for the rest of the run: once the
+## last material of a kind is freed, Godot frees its shader and the browser compiles it again.
 
 signal finished
 
-## Materials drawn per frame.
+## Samples added per frame.
 const BATCH: int = 8
 ## Frames a finished stage stays on screen.
 const SETTLE_FRAMES: int = 2
+## Where the rig draws: far above the level geometry.
+const STAGE := Vector3(0.0, 300.0, 0.0)
+const SAMPLE_SIZE: float = 0.4
 const SHADER_PATHS: Array[String] = [
 	"res://fx/shaders/forest_floor.gdshader",
 	"res://fx/shaders/foliage_wind.gdshader",
@@ -35,9 +39,7 @@ const ACTOR_PATHS: Array[String] = [
 	"res://actors/enemies/goblin_skirmisher/goblin_skirmisher.tscn",
 	"res://actors/enemies/goblin_spear/goblin_spear.tscn",
 	"res://actors/projectiles/arrow.tscn",
-	"res://fx/hit_feedback/hit_feedback.tscn",
 ]
-## Effects add their materials in `_ready`, so these enter the rig's tree.
 const EFFECT_PATHS: Array[String] = [
 	"res://actors/projectiles/javelin.tscn",
 	"res://fx/telegraph/telegraph.tscn",
@@ -49,19 +51,21 @@ const EFFECT_PATHS: Array[String] = [
 ]
 
 var is_done: bool = false
+## Whether sounds are copied into WebAudio here, and how; tests replace both.
+var registers_sounds: bool = OS.has_feature("web")
+var sound_registrar: Callable = _register_stream
 
-## Material instance ids, plus instancing, already drawn.
+## Geometry configurations already sampled, see [method signature].
 var _drawn: Dictionary = {}
 ## Keeps the drawn materials, and so their compiled shaders, alive.
 var _retained: Array[Material] = []
 var _cover: CanvasLayer = null
 var _viewport: SubViewport = null
-var _quad := BoxMesh.new()
+var _camera: Camera3D = null
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_quad.size = Vector3.ONE * 0.4
 	_add_cover()
 	_run()
 
@@ -77,19 +81,48 @@ func retained_materials() -> Array[Material]:
 	return _retained
 
 
+## The [method signature] of everything drawn.
+func drawn_signatures() -> Array:
+	return _drawn.keys()
+
+
+## What makes `node` need its own shader program or draw path: its mesh, instancing, shadow
+## casting and every material (with next passes), by what each one compiles to.
+static func signature(node: GeometryInstance3D) -> String:
+	var mesh: Mesh = _mesh_of(node)
+	var parts: PackedStringArray = [node.get_class(), str(node.cast_shadow)]
+	parts.append(str(mesh.get_class() if mesh != null else "none"))
+	for material: Material in _materials_of(node):
+		var pass_material: Material = material
+		while pass_material != null:
+			parts.append(_material_kind(pass_material))
+			pass_material = pass_material.next_pass
+		parts.append("|")
+	return ",".join(parts)
+
+
+static func sound_paths() -> Array[String]:
+	var paths: Array[String] = MusicDirector.ARENA_STREAM_PATHS.duplicate()
+	for path: String in SFX.BANK.values():
+		paths.append(path)
+	return paths
+
+
 func _run() -> void:
+	var mouse: Input.MouseMode = Input.mouse_mode
+	var spawn: Transform3D = GameState.spawn_transform
 	_add_rig()
 	await _settle()
-	await _draw(_shader_materials())
+	await _draw_shaders()
 	for path: String in EFFECT_PATHS:
-		_add_effect(path)
-	await _settle()
-	for path: String in LEVEL_PATHS:
-		await _draw_scene(path, true)
+		await _add_effect(path)
 	for path: String in ACTOR_PATHS:
-		await _draw_scene(path, false)
+		await _add_actor(path)
 	_register_sounds()
-	await _draw_lit_and_unlit()
+	for path: String in LEVEL_PATHS:
+		await _draw_level(path)
+	GameState.spawn_transform = spawn
+	Input.mouse_mode = mouse
 	_viewport.free()
 	_viewport = null
 	_cover.free()
@@ -97,26 +130,6 @@ func _run() -> void:
 	is_done = true
 	set_process_input(false)
 	finished.emit()
-
-
-## A lamp nearby (rim lights, the stagger flash) and the levels' unshadowed fill light each
-## pick other variants, so everything in the rig is drawn with and without both. Burst
-## effects are restarted each time.
-func _draw_lit_and_unlit() -> void:
-	for node: Node in _viewport.find_children("*", "OmniLight3D", true, false):
-		(node as OmniLight3D).visible = false
-	var lamp := OmniLight3D.new()
-	lamp.omni_range = 8.0
-	_viewport.add_child(lamp)
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-30.0, -120.0, 0.0)
-	_viewport.add_child(fill)
-	for pass_index: int in 4:
-		lamp.visible = (pass_index & 1) != 0
-		fill.visible = (pass_index & 2) != 0
-		for node: Node in _viewport.find_children("*", "CPUParticles3D", true, false):
-			(node as CPUParticles3D).restart()
-		await _settle()
 
 
 func _settle() -> void:
@@ -146,44 +159,40 @@ func _add_rig() -> void:
 	_viewport.own_world_3d = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
-	var camera := Camera3D.new()
-	camera.position = Vector3(0.0, 1.0, 4.0)
-	_viewport.add_child(camera)
-	camera.current = true
-	# The same kind of sun, depth fog and post-processing as the levels: all three pick
-	# shader variants.
-	var sun := DirectionalLight3D.new()
-	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.rotation_degrees = Vector3(-45.0, 30.0, 0.0)
-	_viewport.add_child(sun)
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = Sky.new()
-	environment.sky.sky_material = ProceduralSkyMaterial.new()
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.fog_enabled = true
-	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.glow_enabled = true
-	environment.adjustment_enabled = true
-	var world := WorldEnvironment.new()
-	world.environment = environment
-	_viewport.add_child(world)
+	_camera = Camera3D.new()
+	_camera.position = STAGE + Vector3(0.0, 1.0, 4.0)
+	_viewport.add_child(_camera)
+	_camera.make_current()
 
 
-func _shader_materials() -> Array:
-	var found: Array = []
+## Every project shader, plain and instanced, plus the two materials no scene holds.
+func _draw_shaders() -> void:
+	var materials: Array[Material] = []
 	for path: String in SHADER_PATHS:
 		var material := ShaderMaterial.new()
 		material.shader = load(path) as Shader
-		found.append([material, false])
-		found.append([material, true])
-	found.append([load("res://fx/materials/rim_light_pass.tres") as Material, false])
-	found.append([HitFeedback.make_flash_material(), false])
-	return found
+		materials.append(material)
+	materials.append(load("res://fx/materials/rim_light_pass.tres") as Material)
+	materials.append(HitFeedback.make_flash_material())
+	var quad := BoxMesh.new()
+	for material: Material in materials:
+		var single := MeshInstance3D.new()
+		single.mesh = quad
+		single.material_override = material
+		_add_sample(single)
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = quad
+		var many := MultiMeshInstance3D.new()
+		many.multimesh = multimesh
+		many.material_override = material
+		_add_sample(many)
+		single.free()
+		many.free()
+	await _settle()
 
 
+## Samples what an effect draws and frees it: most effects free themselves mid-warmup anyway.
 func _add_effect(path: String) -> void:
 	var effect: Node = (load(path) as PackedScene).instantiate()
 	_viewport.add_child(effect)
@@ -192,101 +201,186 @@ func _add_effect(path: String) -> void:
 	var lane := effect as LaneTelegraph
 	if lane != null:
 		lane.preview()
-	var burst := effect as SparkBurst
-	if burst != null:
-		burst.play(Vector3.ZERO, 20.0)
-	for entry: Array in _materials_in(effect, false):
-		_retain(entry[0] as Material)
+	await _sample_tree(effect)
+	effect.free()
 
 
-## Instantiates a scene off the tree, draws what it is made of and frees it again.
-func _draw_scene(path: String, instanced: bool) -> void:
-	var scene: Node = (load(path) as PackedScene).instantiate()
-	var found: Array = _materials_in(scene, instanced)
-	scene.free()
-	await _draw(found)
+## Actors stay in front of the camera, frozen, so their skinned meshes are drawn too.
+func _add_actor(path: String) -> void:
+	var actor: Node = (load(path) as PackedScene).instantiate()
+	actor.process_mode = Node.PROCESS_MODE_DISABLED
+	_viewport.add_child(actor)
+	var body := actor as Node3D
+	if body != null:
+		body.global_position = STAGE
+	# An actor's own lamp (Grukk's rim light) would light every sample, and the unlit variants
+	# would never be drawn; the lamp pass of each level covers the lit ones.
+	for node: Node in actor.find_children("*", "OmniLight3D", true, false):
+		(node as OmniLight3D).visible = false
+	# An actor's own camera must not take the rig over.
+	_camera.make_current()
+	await _sample_tree(actor)
 
 
-## `[material, instanced]` pairs below `node`. Level props are drawn both ways, because the
-## foliage and tree rings come as MultiMeshes.
-func _materials_in(node: Node, instanced: bool) -> Array:
-	var found: Array = []
-	var materials: Array[Material] = []
-	var mesh_node := node as MeshInstance3D
-	if mesh_node != null and mesh_node.mesh != null:
-		materials.append(mesh_node.material_overlay)
-		for surface: int in mesh_node.mesh.get_surface_count():
-			materials.append(mesh_node.get_active_material(surface))
-	var particles := node as CPUParticles3D
-	if particles != null and particles.mesh != null:
-		materials.append(particles.material_override)
-		materials.append(particles.mesh.surface_get_material(0))
-	for material: Material in materials:
-		if material != null:
-			found.append([material, false])
-			if instanced:
-				found.append([material, true])
-	var scatter := node as FoliageScatter
-	if scatter != null and scatter.source_scene != null:
-		var source: Node = scatter.source_scene.instantiate()
-		for entry: Array in _materials_in(source, true):
-			found.append(entry)
-		source.free()
-	for child: Node in node.get_children():
-		found.append_array(_materials_in(child, instanced))
-	return found
-
-
-func _draw(entries: Array) -> void:
-	var added: int = 0
-	for entry: Array in entries:
-		var material := entry[0] as Material
-		var instanced: bool = entry[1]
-		var key: String = "%d:%s" % [material.get_instance_id(), instanced]
-		if _drawn.has(key):
-			continue
-		_drawn[key] = true
-		_retain(material)
-		_add_sample(material, instanced)
-		added += 1
-		if added % BATCH == 0:
-			await get_tree().process_frame
+## Builds a whole level as the game does (actors, scatter, browser look), samples it and draws
+## every sample so far under its lights, with and without a lamp nearby (rim and stagger
+## flashes pick another variant).
+func _draw_level(path: String) -> void:
+	var level: Node = (load(path) as PackedScene).instantiate()
+	level.process_mode = Node.PROCESS_MODE_DISABLED
+	for node: Node in level.find_children("*", "AudioStreamPlayer", true, false):
+		(node as AudioStreamPlayer).autoplay = false
+	_viewport.add_child(level)
+	_camera.make_current()
+	await _sample_tree(level)
 	await _settle()
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 8.0
+	lamp.position = STAGE + Vector3(0.0, 1.0, 1.0)
+	_viewport.add_child(lamp)
+	await _settle()
+	lamp.free()
+	level.free()
+
+
+func _sample_tree(root: Node) -> void:
+	var found: Array[Node] = root.find_children("*", "GeometryInstance3D", true, false)
+	found.append(root)
+	var added: int = 0
+	for node: Node in found:
+		if node is GeometryInstance3D and _add_sample(node as GeometryInstance3D):
+			added += 1
+			if added % BATCH == 0:
+				await get_tree().process_frame
+
+
+## Copies `source`'s draw configuration in front of the camera; false when already there.
+func _add_sample(source: GeometryInstance3D) -> bool:
+	var mesh: Mesh = _mesh_of(source)
+	if mesh == null:
+		return false
+	var key: String = signature(source)
+	for material: Material in _materials_of(source):
+		key += ",%d" % (0 if material == null else material.get_instance_id())
+		_retain(material)
+	if _drawn.has(signature(source)) and _drawn.has(key):
+		return false
+	_drawn[signature(source)] = true
+	_drawn[key] = true
+	var sample: GeometryInstance3D = _copy_of(source)
+	if sample == null:
+		return false
+	sample.material_override = source.material_override
+	sample.material_overlay = source.material_overlay
+	sample.cast_shadow = source.cast_shadow
+	# Shrunk and centred on the stage, so no mesh is culled for its size or offset.
+	var box: AABB = mesh.get_aabb()
+	var scale: float = SAMPLE_SIZE / maxf(box.get_longest_axis_size(), SAMPLE_SIZE)
+	sample.transform = Transform3D(
+		Basis.from_scale(Vector3.ONE * scale), STAGE - box.get_center() * scale
+	)
+	_viewport.add_child(sample)
+	return true
+
+
+func _copy_of(source: GeometryInstance3D) -> GeometryInstance3D:
+	if source is MeshInstance3D:
+		var original := source as MeshInstance3D
+		var single := MeshInstance3D.new()
+		single.mesh = original.mesh
+		for surface: int in original.mesh.get_surface_count():
+			single.set_surface_override_material(
+				surface, original.get_surface_override_material(surface)
+			)
+		return single
+	if source is MultiMeshInstance3D:
+		var original_many: MultiMesh = (source as MultiMeshInstance3D).multimesh
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = original_many.use_colors
+		multimesh.use_custom_data = original_many.use_custom_data
+		multimesh.mesh = original_many.mesh
+		multimesh.instance_count = 1
+		multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+		if multimesh.use_colors:
+			multimesh.set_instance_color(0, Color.WHITE)
+		var many := MultiMeshInstance3D.new()
+		many.multimesh = multimesh
+		return many
+	if source is CPUParticles3D:
+		var particles := source.duplicate(0) as CPUParticles3D
+		particles.process_mode = Node.PROCESS_MODE_ALWAYS
+		particles.visible = true
+		particles.one_shot = false
+		particles.emitting = true
+		return particles
+	return null
 
 
 func _retain(material: Material) -> void:
-	if material != null and not _retained.has(material):
-		_retained.append(material)
+	var pass_material: Material = material
+	while pass_material != null and not _retained.has(pass_material):
+		_retained.append(pass_material)
+		pass_material = pass_material.next_pass
 
 
-func _add_sample(material: Material, instanced: bool) -> void:
-	var sample: GeometryInstance3D = null
-	if instanced:
-		var multimesh := MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.mesh = _quad
-		multimesh.instance_count = 1
-		multimesh.set_instance_transform(0, Transform3D.IDENTITY)
-		var many := MultiMeshInstance3D.new()
-		many.multimesh = multimesh
-		sample = many
-	else:
-		var single := MeshInstance3D.new()
-		single.mesh = _quad
-		sample = single
-	sample.material_override = material
-	_viewport.add_child(sample)
+static func _mesh_of(node: GeometryInstance3D) -> Mesh:
+	if node is MeshInstance3D:
+		return (node as MeshInstance3D).mesh
+	if node is MultiMeshInstance3D:
+		var multimesh: MultiMesh = (node as MultiMeshInstance3D).multimesh
+		return null if multimesh == null else multimesh.mesh
+	if node is CPUParticles3D:
+		return (node as CPUParticles3D).mesh
+	return null
+
+
+## The override, the overlay and each surface's active material.
+static func _materials_of(node: GeometryInstance3D) -> Array[Material]:
+	var materials: Array[Material] = [node.material_override, node.material_overlay]
+	var mesh: Mesh = _mesh_of(node)
+	for surface: int in 0 if mesh == null else mesh.get_surface_count():
+		var instance := node as MeshInstance3D
+		materials.append(
+			(
+				instance.get_active_material(surface)
+				if instance != null
+				else mesh.surface_get_material(surface)
+			)
+		)
+	return materials
+
+
+## A shader material compiles from its shader; a standard one from its switches and which
+## textures it has.
+static func _material_kind(material: Material) -> String:
+	var shaded := material as ShaderMaterial
+	if shaded != null:
+		return "" if shaded.shader == null else shaded.shader.resource_path
+	var kind: PackedStringArray = [material.get_class()]
+	for property: Dictionary in material.get_property_list():
+		if not int(property["usage"]) & PROPERTY_USAGE_STORAGE:
+			continue
+		var name: String = property["name"]
+		if name == "render_priority" or name.begins_with("resource_"):
+			continue
+		match int(property["type"]):
+			TYPE_BOOL, TYPE_INT:
+				kind.append("%s=%d" % [name, int(material.get(name))])
+			TYPE_OBJECT:
+				if material.get(name) is Texture:
+					kind.append(name)
+	return ";".join(kind)
 
 
 ## The browser copies a sound into WebAudio on its first play; do that now.
 func _register_sounds() -> void:
-	var streams: Array[AudioStream] = []
-	for path: String in MusicDirector.ARENA_STREAM_PATHS:
-		streams.append(load(path) as AudioStream)
-	for path: String in SFX.BANK.values():
-		streams.append(load(path) as AudioStream)
-	if not OS.has_feature("web"):
-		return
-	for stream: AudioStream in streams:
-		if stream != null and not AudioServer.is_stream_registered_as_sample(stream):
-			AudioServer.register_stream_as_sample(stream)
+	for path: String in sound_paths():
+		var stream := load(path) as AudioStream
+		if registers_sounds and stream != null:
+			sound_registrar.call(stream)
+
+
+func _register_stream(stream: AudioStream) -> void:
+	if not AudioServer.is_stream_registered_as_sample(stream):
+		AudioServer.register_stream_as_sample(stream)

@@ -150,7 +150,9 @@ func _play_animation(clip: StringName) -> void:
 func _preload_move_vfx() -> void:
 	var moves: Array[BossMoveData] = base_moves.duplicate()
 	for data: BossPhaseData in phases:
-		moves.append_array(data.moveset_override)
+		# Null entries are skipped, as the phase controller does.
+		if data != null:
+			moves.append_array(data.moveset_override)
 	for move: BossMoveData in moves:
 		if move != null:
 			_vfx_scene(move.windup_vfx_path)
