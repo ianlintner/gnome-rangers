@@ -127,8 +127,12 @@ func _exit_tree() -> void:
 
 ## Overrides tunables on a *copy* of the shared environment; the `.tres` is never mutated.
 ## Always starts from the baseline snapshot, so switching tiers is order independent.
+## An installed WEB look is kept: the game reapplies the tier on every settings change, and
+## rebuilding it (crown shade bake included) would hitch.
 func apply_quality_tier(tier: QualityTier) -> void:
 	quality_tier = tier
+	if tier == QualityTier.WEB and _web_atmosphere != null:
+		return
 	var environment: Environment = _baseline_environment.duplicate() as Environment
 	_world_environment.environment = environment
 	_restore_renderer_baseline()

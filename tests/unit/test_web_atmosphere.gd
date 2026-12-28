@@ -54,7 +54,7 @@ func _assert_web_look(level: RootfallHollow) -> void:
 	assert_ne(environment.sky, FOREST_DAY.sky, "private sky")
 	var web: Node = level.get_node(^"WebAtmosphere")
 	var rings: Array[Node] = web.find_children("TreeRing*", "MultiMeshInstance3D", false, false)
-	assert_between(rings.size(), 2, 3)
+	assert_eq(rings.size(), WebAtmosphere.RING_OFFSETS.size())
 	for ring: Node in rings:
 		assert_gt((ring as MultiMeshInstance3D).multimesh.instance_count, 20)
 	assert_gt(web.find_children("SunShaft*", "MeshInstance3D", false, false).size(), 0)
@@ -122,12 +122,37 @@ func test_web_tier_on_act_two_keeps_one_dusk_fill() -> void:
 	assert_eq(_shadowless_fills(level, "DuskFill*"), 1)
 
 
+## GLSL ES leaves `smoothstep` undefined unless the first edge is below the second.
+func test_web_shaders_never_reverse_smoothstep_edges() -> void:
+	var literal := RegEx.create_from_string("smoothstep\\(\\s*([0-9.]+)\\s*,\\s*([0-9.]+)\\s*,")
+	for path: String in [
+		"res://fx/shaders/web_tree_ring.gdshader", "res://fx/shaders/web_sun_shaft.gdshader"
+	]:
+		for found: RegExMatch in literal.search_all((load(path) as Shader).code):
+			assert_lt(
+				found.get_string(1).to_float(),
+				found.get_string(2).to_float(),
+				"%s: %s" % [path, found.get_string()]
+			)
+
+
+func _count_atmosphere(node: Node, built: Array[Node]) -> void:
+	if node is WebAtmosphere:
+		built.append(node)
+
+
 func test_web_tier_persists_through_the_game_flow() -> void:
 	RootfallHollow.web_tier_override = 1
+	var built: Array[Node] = []
+	var counter: Callable = _count_atmosphere.bind(built)
+	get_tree().node_added.connect(counter)
 	var main := MAIN.instantiate() as GameFlow
 	add_child_autofree(main)
+	built.clear()  # The title screen's backdrop is a level of its own.
 	main.start_new_game()
 	assert_eq((main.level() as RootfallHollow).quality_tier, RootfallHollow.QualityTier.WEB)
+	assert_eq(built.size(), 1, "entering a level builds the look once")
+	var atmosphere: Node = main.level().get_node(^"WebAtmosphere")
 	main.pause()
 	main.open_settings(&"paused")
 	var menu: Node = main.current_menu()
@@ -140,5 +165,9 @@ func test_web_tier_persists_through_the_game_flow() -> void:
 	assert_eq(saved.quality_tier, before, "locked")
 	menu.buttons()[0].pressed.emit()
 	assert_eq((main.level() as RootfallHollow).quality_tier, RootfallHollow.QualityTier.WEB)
+	assert_same(main.level().get_node(^"WebAtmosphere"), atmosphere, "kept, not rebuilt")
+	built.clear()
 	main.start_act_two()
 	assert_eq((main.level() as RootfallHollow).quality_tier, RootfallHollow.QualityTier.WEB)
+	assert_eq(built.size(), 1, "entering Act II builds the look once")
+	get_tree().node_added.disconnect(counter)

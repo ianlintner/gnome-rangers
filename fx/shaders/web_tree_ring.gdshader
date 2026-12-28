@@ -15,14 +15,16 @@ void vertex() {
 float blob(vec2 p, vec2 centre, float radius) {
 	// The card is twice as tall as wide.
 	vec2 d = (p - centre) * vec2(1.0, 2.0);
-	float scallop = 0.025 * sin(atan(d.y, d.x) * 9.0 + seed * 30.0);
+	// atan(0, 0) is undefined in GLSL ES; the blob's centre takes angle zero.
+	float angle = atan(d.y, d == vec2(0.0) ? 1.0 : d.x);
+	float scallop = 0.025 * sin(angle * 9.0 + seed * 30.0);
 	return step(length(d), radius + scallop);
 }
 
 void fragment() {
 	vec2 p = vec2(UV.x - 0.5, 1.0 - UV.y);
 	float lean = sin(p.y * 3.0 + seed * 6.0) * 0.025;
-	float width = mix(0.09, 0.03, p.y) + 0.07 * smoothstep(0.1, 0.0, p.y);
+	float width = mix(0.09, 0.03, p.y) + 0.07 * (1.0 - smoothstep(0.0, 0.1, p.y));
 	float shape = step(abs(p.x - lean), width) * step(p.y, 0.8);
 	shape = max(shape, blob(p, vec2(lean, 0.8), 0.34));
 	shape = max(shape, blob(p, vec2(-0.2 + 0.06 * seed, 0.68), 0.26));
