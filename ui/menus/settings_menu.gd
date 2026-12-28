@@ -57,6 +57,9 @@ func _on_action_pressed(action: StringName) -> void:
 		&"sfx_volume":
 			settings.sfx_volume = _step(settings.sfx_volume, 0.0, 1.0, 0.1)
 		&"quality_tier":
+			# The browser has one look; the saved desktop choice stays as it is.
+			if RootfallHollow.is_web_tier_default():
+				return
 			settings.quality_tier = (
 				Settings.TIER_HIGH
 				if Settings.normalize_tier(settings.quality_tier) == Settings.TIER_DEV
@@ -86,4 +89,7 @@ func _refresh_labels() -> void:
 	buttons()[4].text = "Master volume: %d%%" % int(settings.master_volume * 100.0)
 	buttons()[5].text = "Music volume: %d%%" % int(settings.music_volume * 100.0)
 	buttons()[6].text = "SFX volume: %d%%" % int(settings.sfx_volume * 100.0)
-	buttons()[7].text = "Graphics: %s" % Settings.tier_label(settings.quality_tier)
+	var graphics: String = Settings.tier_label(settings.quality_tier)
+	if RootfallHollow.is_web_tier_default():
+		graphics = "Web"
+	buttons()[7].text = "Graphics: %s" % graphics

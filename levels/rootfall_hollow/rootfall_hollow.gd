@@ -10,8 +10,9 @@ extends Node3D
 ## The ambient loop is a plain autoplaying player: looping is configured on the WAV import.
 
 ## Render-quality tiers. HIGH is the full art-direction look; DEV is the documented iGPU tier
-## (see docs/art-direction.md, "Rootfall Hollow overrides").
-enum QualityTier { HIGH, DEV }
+## (see docs/art-direction.md, "Rootfall Hollow overrides"). WEB is the browser's storybook look
+## (see [WebAtmosphere]), chosen automatically there.
+enum QualityTier { HIGH, DEV, WEB }
 
 ## HIGH-tier `volumetric_fog_length` override (metres), per docs/art-direction.md.
 const HIGH_FOG_LENGTH: float = 80.0
@@ -30,6 +31,9 @@ const VOLUMETRIC_FOG_ANISOTROPY: float = 0.82
 ## Private environment copy only; HIGH and DEV share it.
 const AMBIENT_FILL_COLOR := Color(0.18, 0.25, 0.22, 1.0)
 const FOG_LIGHT_COLOR := Color(0.74, 0.80, 0.76, 1.0)
+
+## Test override for [method is_web_tier_default]: -1 detects, 0 forces off, 1 forces on.
+static var web_tier_override: int = -1
 
 ## The tier applied to this level's environment copy.
 @export var quality_tier: QualityTier = QualityTier.HIGH
@@ -50,11 +54,23 @@ var _baseline_shadow_distance: float = 0.0
 var _baseline_fog_volume: Vector2i = Vector2i(64, 64)
 var _baseline_shadow_atlas: int = 4096
 var _baseline_msaa: Viewport.MSAA = Viewport.MSAA_DISABLED
+var _baseline_shadow_opacity: float = 1.0
+var _web_atmosphere: WebAtmosphere = null
 
 @onready var fog_gate: FogGate = $FogGate
 @onready var _world_environment: WorldEnvironment = $WorldEnvironment
 @onready var _player_start: Marker3D = $PlayerStart
 @onready var _sun: DirectionalLight3D = $Sun
+
+
+## True where the renderer is the browser's (WebGL2 / Compatibility).
+static func is_web_tier_default() -> bool:
+	if web_tier_override >= 0:
+		return web_tier_override == 1
+	return (
+		OS.has_feature("web")
+		or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	)
 
 
 func _ready() -> void:
@@ -77,7 +93,8 @@ func _ready() -> void:
 	var viewport: Viewport = get_viewport()
 	if viewport != null:
 		_baseline_msaa = viewport.msaa_3d
-	apply_quality_tier(quality_tier)
+	_baseline_shadow_opacity = _sun.shadow_opacity
+	apply_quality_tier(QualityTier.WEB if is_web_tier_default() else quality_tier)
 
 
 ## World position of the arena's centre marker.
@@ -110,18 +127,23 @@ func _exit_tree() -> void:
 
 ## Overrides tunables on a *copy* of the shared environment; the `.tres` is never mutated.
 ## Always starts from the baseline snapshot, so switching tiers is order independent.
+## An installed WEB look is kept: the game reapplies the tier on every settings change, and
+## rebuilding it (crown shade bake included) would hitch.
 func apply_quality_tier(tier: QualityTier) -> void:
 	quality_tier = tier
+	if tier == QualityTier.WEB and _web_atmosphere != null:
+		return
 	var environment: Environment = _baseline_environment.duplicate() as Environment
 	_world_environment.environment = environment
 	_restore_renderer_baseline()
+	_remove_web_atmosphere()
 	environment.fog_light_energy = FOG_LIGHT_ENERGY
 	environment.volumetric_fog_density = VOLUMETRIC_FOG_DENSITY
 	environment.volumetric_fog_albedo = VOLUMETRIC_FOG_ALBEDO
 	environment.volumetric_fog_anisotropy = VOLUMETRIC_FOG_ANISOTROPY
 	environment.ambient_light_color = AMBIENT_FILL_COLOR
 	environment.fog_light_color = FOG_LIGHT_COLOR
-	if tier != QualityTier.DEV:
+	if tier == QualityTier.HIGH:
 		# Documented HIGH override (docs/art-direction.md): deeper fog for god rays.
 		environment.volumetric_fog_length = HIGH_FOG_LENGTH
 		return
@@ -137,9 +159,53 @@ func apply_quality_tier(tier: QualityTier) -> void:
 	var viewport: Viewport = get_viewport()
 	if viewport != null:
 		viewport.msaa_3d = Viewport.MSAA_DISABLED
+	if tier == QualityTier.WEB:
+		_web_atmosphere = WebAtmosphere.new()
+		_web_atmosphere.name = "WebAtmosphere"
+		add_child(_web_atmosphere)
+		_web_atmosphere.build(self, environment, _sun, _web_atmosphere_config())
+
+
+## The browser palette of this level; see [method WebAtmosphere.build].
+func _web_atmosphere_config() -> Dictionary:
+	var anchors: Array[Vector3] = []
+	for index: int in range(1, RootfallLayout.PATH_XZ.size()):
+		var side: float = 1.0 if index % 2 == 0 else -1.0
+		anchors.append(RootfallLayout.path_point(index) + Vector3(side * 9.0, 0.0, -4.0))
+	for x: float in [-11.0, 3.0, 13.0]:
+		anchors.append(RootfallLayout.ARENA_CENTER + Vector3(x, 0.0, -absf(x)))
+	return {
+		"sky_top": Color(1.0, 0.95, 0.80),
+		"sky_horizon": Color(1.0, 0.80, 0.45),
+		"ground_bottom": Color(0.30, 0.27, 0.16),
+		"fog_color": Color(0.97, 0.82, 0.54),
+		"fog_begin": 34.0,
+		"fog_end": 190.0,
+		"fog_density": 0.92,
+		"ambient_color": Color(0.46, 0.64, 0.68),
+		"ambient_energy": 0.9,
+		"shadow_opacity": 0.7,
+		"skip_sky_fill": false,
+		"sky_fill_color": Color(0.55, 0.76, 0.92),
+		"sky_fill_energy": 0.5,
+		"tree_ring_color": Color(0.25, 0.33, 0.22),
+		"sun_shaft_color": Color(1.0, 0.84, 0.5, 0.34),
+		"shaft_anchors": anchors,
+		"ground_rect": RootfallLayout.GROUND_RECT,
+		"crown_shade_strength": 0.95,
+	}
+
+
+## Freed at once, so a new one can take its name in the same frame.
+func _remove_web_atmosphere() -> void:
+	if _web_atmosphere != null:
+		_web_atmosphere.restore()
+		_web_atmosphere.free()
+		_web_atmosphere = null
 
 
 func _restore_renderer_baseline() -> void:
+	_sun.shadow_opacity = _baseline_shadow_opacity
 	_sun.directional_shadow_max_distance = _baseline_shadow_distance
 	RenderingServer.environment_set_volumetric_fog_volume_size(
 		_baseline_fog_volume.x, _baseline_fog_volume.y

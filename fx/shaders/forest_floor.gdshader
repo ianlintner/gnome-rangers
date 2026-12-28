@@ -26,6 +26,10 @@ uniform float normal_far_share = 0.2;
 uniform float normal_fade_begin = 12.0;
 uniform float normal_fade_end = 45.0;
 uniform float arena_normal_share = 0.35;
+/// Browser tier only (see WebAtmosphere): dappled shade under the crowns, over `mask_rect`.
+/// Zero leaves the surface exactly as it was.
+uniform float crown_shade_strength = 0.0;
+uniform sampler2D crown_shade_mask : hint_default_white, filter_linear, repeat_disable;
 
 varying vec3 world_pos;
 
@@ -94,6 +98,13 @@ void fragment() {
 
 	float rough_ground = mix(texture(ground_rough, g1).r, texture(ground_rough, g2).r, macro);
 	float rough_leaves = mix(texture(litter_rough, l1).r, texture(litter_rough, l2).r, macro);
+
+	if (crown_shade_strength > 0.0) {
+		float shade = 1.0 - texture(crown_shade_mask, mask_uv).r;
+		float dapple = smoothstep(0.35, 0.7, value_noise(xz * 0.55) * 0.65 + value_noise(xz * 1.7) * 0.35);
+		float amount = crown_shade_strength * shade * (1.0 - 0.8 * dapple);
+		albedo *= mix(vec3(1.0), vec3(0.42, 0.52, 0.5), amount);
+	}
 
 	ALBEDO = albedo;
 	ROUGHNESS = clamp(mix(rough_ground, rough_leaves, litter), 0.0, 1.0);
