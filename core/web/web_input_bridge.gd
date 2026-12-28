@@ -1,0 +1,89 @@
+class_name WebInputBridge
+extends Node
+## Child of GameFlow and the single owner of mouse capture: captured while playing, visible on
+## every other screen. It follows `state_changed`, which GameFlow emits inside the input that
+## caused the transition, so the browser still counts the request as the player's gesture.
+##
+## In the browser it also pauses the game when Pointer Lock is lost (Escape never reaches the
+## page while locked) and keeps `window.__grPlaying`, which the HTML shell reads to take the
+## mouse back on a canvas click. Test pages that set `window.__grTelemetry = true` also get
+## the run mirrored onto `window.__gr`. It only uses JavaScriptBridge objects, never script
+## strings, so the page's content security policy needs no `unsafe-eval`.
+
+## The browser `window`; null outside the browser. Tests assign a stand-in.
+var window: Variant = null
+## Makes the object published as `window.__gr`; tests replace it.
+var object_factory: Callable = func() -> Variant: return JavaScriptBridge.create_object("Object")
+## What the last transition asked for. The browser may refuse, and headless has no mouse.
+var requested_mouse_mode: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
+
+var _flow: GameFlow = null
+## Held here because JavaScript keeps no reference to a Godot callback.
+var _lock_callback: Variant = null
+var _telemetry: Variant = null
+
+
+func _init() -> void:
+	name = "WebInputBridge"
+
+
+func _ready() -> void:
+	_flow = get_parent() as GameFlow
+	_flow.state_changed.connect(_on_state_changed)
+	if OS.has_feature("web"):
+		window = JavaScriptBridge.get_interface("window")
+		_lock_callback = JavaScriptBridge.create_callback(_on_pointer_lock_js)
+		window.__grOnPointerLockChange = _lock_callback
+		_on_state_changed(_flow.state_name())
+
+
+func _process(_delta: float) -> void:
+	publish()
+
+
+## Losing the lock mid-run pauses. Every screen that releases it on purpose has already left
+## the playing state, so those changes are ignored.
+func on_pointer_lock_change(locked: bool) -> void:
+	if not locked:
+		_flow.pause()
+
+
+## Refreshes what the page can read about the run.
+func publish() -> void:
+	if window == null:
+		return
+	var warmup_done: bool = _flow.web_warmup == null or _flow.web_warmup.is_done
+	window.__grWarmupDone = warmup_done
+	if not _is_true(window.__grTelemetry):
+		return
+	if _telemetry == null:
+		_telemetry = object_factory.call()
+		window.__gr = _telemetry
+	var player: Player = null
+	if _flow.level() != null:
+		player = _flow.level().get_node_or_null(^"Player") as Player
+	_telemetry.state = String(_flow.state_name())
+	_telemetry.act = GameState.current_act
+	_telemetry.px = 0.0 if player == null else player.global_position.x
+	_telemetry.pz = 0.0 if player == null else player.global_position.z
+	_telemetry.hp = 0.0 if player == null else player.health.current
+	_telemetry.pointerLocked = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_telemetry.audioRunning = _is_true(window.__grAudioRunning)
+	_telemetry.warmupDone = warmup_done
+
+
+func _on_state_changed(state: StringName) -> void:
+	var playing: bool = state == &"playing"
+	requested_mouse_mode = Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = requested_mouse_mode
+	if window != null:
+		window.__grPlaying = playing
+
+
+func _on_pointer_lock_js(args: Array) -> void:
+	on_pointer_lock_change(_is_true(args[0]))
+
+
+## A JavaScript value can be anything, or missing.
+static func _is_true(value: Variant) -> bool:
+	return value is bool and value

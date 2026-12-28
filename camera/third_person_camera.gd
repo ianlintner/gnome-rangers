@@ -53,16 +53,15 @@ func _ready() -> void:
 	_base_fov = camera.fov
 	EventBus.lock_on_changed.connect(_on_lock_on_changed)
 	EventBus.aim_changed.connect(set_aim_mode)
-	if DisplayServer.get_name() != "headless":
+	# For scenes run without GameFlow; in the game WebInputBridge owns the mouse. A browser
+	# only grants capture to a click, so it is never asked for here.
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_apply_rotation()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"pause"):
-		var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if captured else Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var motion := event as InputEventMouseMotion
 		var scale_factor: float = tuning.mouse_radians_per_pixel * look_sensitivity
 		look(-motion.relative.x * scale_factor, -motion.relative.y * scale_factor)
