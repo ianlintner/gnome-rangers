@@ -89,7 +89,8 @@ $GODOT_HEAD_INCLUDE
 	}
 
 	// Pre-compressed payloads are for hosts that do not compress them themselves.
-	const gzipAssets = document.querySelector('meta[name="gr-gzip-assets"]').content === '1';
+	const gzipMeta = document.querySelector('meta[name="gr-gzip-assets"]');
+	const gzipAssets = Boolean(gzipMeta && gzipMeta.content === '1');
 	const plainFetch = window.fetch.bind(window);
 	window.fetch = async function (input, init) {
 		const url = new URL(input instanceof Request ? input.url : input, document.baseURI);
@@ -101,7 +102,7 @@ $GODOT_HEAD_INCLUDE
 			url.pathname += '.gz';
 		}
 		const resp = await plainFetch(gzipAssets ? url : input, init);
-		if (!resp.ok) {
+		if (!resp.ok || !resp.body) {
 			return resp;
 		}
 		let body = resp.body;
@@ -136,12 +137,31 @@ $GODOT_HEAD_INCLUDE
 	function unlockAudio() {
 		for (const context of contexts) {
 			if (context.state === 'suspended') {
-				context.resume().catch(() => {});
+				context.resume()?.catch?.(() => {});
 			}
 		}
 	}
 	for (const type of ['pointerdown', 'keydown', 'touchend']) {
 		document.addEventListener(type, unlockAudio, true);
+	}
+
+	// Godot 4.7.2 calls canvas.requestPointerLock() without catching its Promise; guard both
+	// engine and shell requests so gamepad-only starts or post-Escape cooldowns never raise
+	// unhandled rejections.
+	const nativeRequestPointerLock = canvas.requestPointerLock?.bind(canvas);
+	if (nativeRequestPointerLock) {
+		canvas.requestPointerLock = function (...args) {
+			try {
+				const pending = nativeRequestPointerLock(...args);
+				if (pending && typeof pending.catch === 'function') {
+					return pending.catch(() => {});
+				}
+				return pending;
+			} catch (error) {
+				console.warn(error);
+				return undefined;
+			}
+		};
 	}
 
 	// The game pauses itself when the lock is lost; a click on the canvas takes it back.
@@ -150,7 +170,7 @@ $GODOT_HEAD_INCLUDE
 		window.__grOnPointerLockChange?.(locked);
 		// A request can land after the game has already left the run: give the mouse back.
 		if (locked && window.__grPlaying === false) {
-			document.exitPointerLock();
+			document.exitPointerLock?.();
 		}
 	});
 	// A menu click that starts the run is the engine's to capture; asking twice upsets the browser.
@@ -163,12 +183,7 @@ $GODOT_HEAD_INCLUDE
 				|| !canvas.requestPointerLock) {
 			return;
 		}
-		// Older browsers throw, newer ones reject; a gamepad player needs neither to work.
-		try {
-			canvas.requestPointerLock()?.catch(() => {});
-		} catch (error) {
-			console.warn(error);
-		}
+		canvas.requestPointerLock();
 	});
 
 	function fail(error) {
