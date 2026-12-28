@@ -25,6 +25,8 @@ var speed_multiplier: float = 1.0
 var defeated: bool = false
 
 var _shockwave_timer: SceneTreeTimer = null
+## VFX path to its scene, filled in `_ready` so no move loads from disk mid-fight.
+var _vfx_scenes: Dictionary = {}
 
 @onready var health: HealthComponent = $Health
 @onready var poise: PoiseComponent = $Poise
@@ -55,6 +57,7 @@ func _ready() -> void:
 	health.changed.connect(_on_health_changed)
 	health.died.connect(_on_died)
 	_connect_resets()
+	_preload_move_vfx()
 	state_machine.transition_to(&"Idle")
 
 
@@ -144,10 +147,27 @@ func _play_animation(clip: StringName) -> void:
 		animation_player.play(clip)
 
 
+func _preload_move_vfx() -> void:
+	var moves: Array[BossMoveData] = base_moves.duplicate()
+	for data: BossPhaseData in phases:
+		# Null entries are skipped, as the phase controller does.
+		if data != null:
+			moves.append_array(data.moveset_override)
+	for move: BossMoveData in moves:
+		if move != null:
+			_vfx_scene(move.windup_vfx_path)
+
+
+## The cached scene at `path`, or null when there is none.
+func _vfx_scene(path: String) -> PackedScene:
+	if not _vfx_scenes.has(path):
+		var found: bool = not path.is_empty() and ResourceLoader.exists(path)
+		_vfx_scenes[path] = load(path) as PackedScene if found else null
+	return _vfx_scenes[path] as PackedScene
+
+
 func _spawn_windup_vfx(move: BossMoveData) -> void:
-	if not ResourceLoader.exists(move.windup_vfx_path):
-		return
-	var packed := load(move.windup_vfx_path) as PackedScene
+	var packed: PackedScene = _vfx_scene(move.windup_vfx_path)
 	if packed == null:
 		return
 	var vfx: Node = packed.instantiate()

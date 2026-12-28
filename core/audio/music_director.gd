@@ -13,6 +13,8 @@ extends Node
 
 const AMBIENT_NAME: String = "AmbientLoop"
 const BOSS_STREAM_PATH: String = "res://assets/audio/boss_loop.wav"
+## The loops bosses name in `music_stream_path`, loaded before any fight.
+const ARENA_STREAM_PATHS: Array[String] = [BOSS_STREAM_PATH, "res://assets/audio/skarn_loop.wav"]
 const MUSIC_BUS: StringName = &"Music"
 const SILENCE_DB: float = -80.0
 const BOSS_DB: float = -10.0
@@ -26,6 +28,8 @@ var _ambient: AudioStreamPlayer = null
 var _ambient_db: float = -14.0
 var _boss: AudioStreamPlayer = null
 var _default_boss_stream: AudioStream = null
+## Stream path to loaded stream, so engaging a boss never reads from disk.
+var _streams: Dictionary = {}
 var _active: bool = false
 var _fade: Tween = null
 var _phase_tween: Tween = null
@@ -37,7 +41,9 @@ func _ready() -> void:
 	_boss = AudioStreamPlayer.new()
 	_boss.name = "BossLoop"
 	_boss.bus = MUSIC_BUS
-	_default_boss_stream = load(BOSS_STREAM_PATH) as AudioStream
+	for path: String in ARENA_STREAM_PATHS:
+		_streams[path] = load(path) as AudioStream
+	_default_boss_stream = _streams[BOSS_STREAM_PATH] as AudioStream
 	_boss.stream = _default_boss_stream
 	_boss.volume_db = SILENCE_DB
 	add_child(_boss)
@@ -123,8 +129,11 @@ func _on_boss_engaged(boss: Node) -> void:
 func _select_stream(boss: Node) -> void:
 	var stream: AudioStream = _default_boss_stream
 	var arena_boss := boss as BossBase
-	if arena_boss != null and ResourceLoader.exists(arena_boss.music_stream_path):
-		var own := load(arena_boss.music_stream_path) as AudioStream
+	if arena_boss != null:
+		var own := _streams.get(arena_boss.music_stream_path) as AudioStream
+		if own == null and ResourceLoader.exists(arena_boss.music_stream_path):
+			own = load(arena_boss.music_stream_path) as AudioStream
+			_streams[arena_boss.music_stream_path] = own
 		if own != null:
 			stream = own
 	if _boss.stream != stream:

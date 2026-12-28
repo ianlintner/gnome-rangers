@@ -48,6 +48,9 @@ const NAME_STATES: Dictionary = {
 ## Set false for scripted captures that must show the game without the tutorial overlay.
 @export var show_first_run_tutorial: bool = true
 
+## Set on the browser build only; `is_done` / `finished` mark the end of the boot warmup.
+var web_warmup: WebWarmup = null
+
 var _state: int = State.TITLE
 var _settings_return: int = State.TITLE
 var _menu: Control = null
@@ -76,6 +79,9 @@ func _ready() -> void:
 	settings.load()
 	settings.apply()
 	show_menu(TITLE_MENU, &"title")
+	if RootfallHollow.is_web_tier_default():
+		web_warmup = WebWarmup.new()
+		add_child(web_warmup)
 
 
 func _exit_tree() -> void:
