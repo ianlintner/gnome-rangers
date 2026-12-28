@@ -114,6 +114,17 @@ func test_losing_pointer_lock_pauses_a_run() -> void:
 	assert_true(get_tree().paused)
 
 
+func test_an_unlock_report_without_a_held_lock_is_ignored() -> void:
+	_play()
+	_bridge.on_pointer_lock_change(false)
+	assert_eq(_flow.state_name(), &"playing", "nothing was locked yet")
+	_bridge.on_pointer_lock_change(true)
+	_bridge.on_pointer_lock_change(false)
+	_flow.resume()
+	_bridge.on_pointer_lock_change(false)
+	assert_eq(_flow.state_name(), &"playing", "the lock was not taken back yet")
+
+
 func test_losing_pointer_lock_elsewhere_changes_nothing() -> void:
 	_bridge.on_pointer_lock_change(false)
 	assert_eq(_flow.state_name(), &"title")
@@ -167,6 +178,62 @@ func test_stick_look_works_without_a_captured_mouse() -> void:
 	Input.action_press(&"look_right")
 	camera._physics_process(0.1)
 	assert_ne(camera.yaw, yaw)
+
+
+func test_malformed_lock_reports_from_the_page_are_ignored() -> void:
+	_play()
+	for args: Array in [[], [null], [0], ["false"]]:
+		_bridge._on_pointer_lock_js(args)
+		assert_eq(_flow.state_name(), &"playing", str(args))
+	_bridge._on_pointer_lock_js([true])
+	_bridge._on_pointer_lock_js([false])
+	assert_eq(_flow.state_name(), &"paused")
+
+
+## Real pad events only, as a controller-only browser player would send them.
+func test_a_controller_alone_works_every_menu() -> void:
+	_flow.level_scene = null
+	var first: Control = get_viewport().gui_get_focus_owner()
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	assert_ne(get_viewport().gui_get_focus_owner(), first, "d-pad moves down")
+	await _press(JOY_BUTTON_DPAD_UP)
+	assert_eq(get_viewport().gui_get_focus_owner(), first, "and back up")
+	await _press(JOY_BUTTON_A)
+	assert_eq(_flow.state_name(), &"playing", "title")
+	await _press(JOY_BUTTON_START)
+	assert_eq(_flow.state_name(), &"paused")
+	await _press(JOY_BUTTON_A)
+	assert_eq(_flow.state_name(), &"playing", "resume")
+	_flow.on_player_died()
+	await _press(JOY_BUTTON_A)
+	assert_eq(_flow.state_name(), &"playing", "respawn")
+
+
+func test_a_menu_confirm_does_not_reach_gameplay() -> void:
+	_play()
+	_flow.pause()
+	await get_tree().physics_frame
+	# Press and release in one flush, as a slow browser frame delivers a quick tap.
+	for pressed: bool in [true, false]:
+		Input.parse_input_event(_pad(JOY_BUTTON_A, pressed))
+	Input.flush_buffered_events()
+	assert_eq(_flow.state_name(), &"playing")
+	await get_tree().physics_frame
+	assert_false(InputSwallow.just_pressed(&"interact"))
+
+
+func _pad(button: JoyButton, pressed: bool) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = pressed
+	return event
+
+
+func _press(button: JoyButton) -> void:
+	for pressed: bool in [true, false]:
+		Input.parse_input_event(_pad(button, pressed))
+		Input.flush_buffered_events()
+		await wait_physics_frames(2)
 
 
 func test_web_title_has_no_quit() -> void:

@@ -21,6 +21,8 @@ var _flow: GameFlow = null
 ## Held here because JavaScript keeps no reference to a Godot callback.
 var _lock_callback: Variant = null
 var _telemetry: Variant = null
+## Whether the page last reported the lock as held: only a held lock can be lost.
+var _lock_held: bool = false
 
 
 func _init() -> void:
@@ -42,9 +44,12 @@ func _process(_delta: float) -> void:
 
 
 ## Losing the lock mid-run pauses. Every screen that releases it on purpose has already left
-## the playing state, so those changes are ignored.
+## the playing state, so those changes are ignored. A browser can also report "unlocked" for a
+## request that is still on its way, which must not pause the run it is about to capture.
 func on_pointer_lock_change(locked: bool) -> void:
-	if not locked:
+	var lost: bool = _lock_held and not locked
+	_lock_held = locked
+	if lost:
 		_flow.pause()
 
 
@@ -80,8 +85,12 @@ func _on_state_changed(state: StringName) -> void:
 		window.__grPlaying = playing
 
 
+## Anything but a boolean is not a report of the lock, so it must not pause the run.
 func _on_pointer_lock_js(args: Array) -> void:
-	on_pointer_lock_change(_is_true(args[0]))
+	if args.is_empty() or not args[0] is bool:
+		return
+	var locked: bool = args[0]
+	on_pointer_lock_change(locked)
 
 
 ## A JavaScript value can be anything, or missing.

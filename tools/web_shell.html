@@ -39,6 +39,7 @@ $GODOT_HEAD_INCLUDE
 	<h1>GNOME RANGERS</h1>
 	<p id="note">Lacing boots and feeding the cat&hellip;</p>
 	<div id="bar" role="progressbar" aria-label="Loading"><div id="fill"></div></div>
+	<button id="retry" type="button" hidden>Try again</button>
 </div>
 <div id="phone" class="screen" hidden>
 	<img src="web_splash.webp" alt=""><div class="shade"></div>
@@ -60,28 +61,61 @@ $GODOT_HEAD_INCLUDE
 	const note = document.getElementById('note');
 	const fill = document.getElementById('fill');
 
-	// Pre-compressed payloads for hosts that do not compress them themselves.
-	if (document.querySelector('meta[name="gr-gzip-assets"]').content === '1') {
-		const plainFetch = window.fetch.bind(window);
-		window.fetch = async function (input, init) {
-			const url = new URL(input instanceof Request ? input.url : input, document.baseURI);
-			const name = url.pathname.split('/').pop();
-			if (name !== 'index.wasm' && name !== 'index.pck') {
-				return plainFetch(input, init);
-			}
-			url.pathname += '.gz';
-			const resp = await plainFetch(url, init);
-			if (!resp.ok) {
-				return resp;
-			}
-			// With Content-Encoding the browser has already unpacked the body.
-			const stream = (resp.headers.get('Content-Encoding') || '').includes('gzip')
-				? resp.body
-				: resp.body.pipeThrough(new DecompressionStream('gzip'));
-			const type = name === 'index.wasm' ? 'application/wasm' : 'application/octet-stream';
-			return new Response(stream, { status: resp.status, headers: { 'Content-Type': type } });
-		};
+	const retry = document.getElementById('retry');
+	retry.addEventListener('click', () => window.location.reload());
+	let failed = false;
+
+	// The engine's preloader never settles when a body breaks off, so report it from here.
+	function watched(body) {
+		const reader = body.getReader();
+		return new ReadableStream({
+			async pull(controller) {
+				try {
+					const { done, value } = await reader.read();
+					if (done) {
+						controller.close();
+					} else {
+						controller.enqueue(value);
+					}
+				} catch (error) {
+					fail(error);
+					controller.error(error);
+				}
+			},
+			cancel(reason) {
+				return reader.cancel(reason);
+			},
+		});
 	}
+
+	// Pre-compressed payloads are for hosts that do not compress them themselves.
+	const gzipAssets = document.querySelector('meta[name="gr-gzip-assets"]').content === '1';
+	const plainFetch = window.fetch.bind(window);
+	window.fetch = async function (input, init) {
+		const url = new URL(input instanceof Request ? input.url : input, document.baseURI);
+		const name = url.pathname.split('/').pop();
+		if (name !== 'index.wasm' && name !== 'index.pck') {
+			return plainFetch(input, init);
+		}
+		if (gzipAssets) {
+			url.pathname += '.gz';
+		}
+		const resp = await plainFetch(gzipAssets ? url : input, init);
+		if (!resp.ok) {
+			return resp;
+		}
+		let body = resp.body;
+		let headers = resp.headers;
+		if (gzipAssets) {
+			// With Content-Encoding the browser has already unpacked the body.
+			if (!(headers.get('Content-Encoding') || '').includes('gzip')) {
+				body = body.pipeThrough(new DecompressionStream('gzip'));
+			}
+			const type = name === 'index.wasm' ? 'application/wasm' : 'application/octet-stream';
+			headers = { 'Content-Type': type };
+		}
+		return new Response(watched(body), { status: resp.status, headers: headers });
+	};
 
 	// Keep hold of the engine's audio contexts so a gesture can start them.
 	const contexts = [];
@@ -112,50 +146,124 @@ $GODOT_HEAD_INCLUDE
 
 	// The game pauses itself when the lock is lost; a click on the canvas takes it back.
 	document.addEventListener('pointerlockchange', () => {
-		window.__grOnPointerLockChange?.(document.pointerLockElement === canvas);
+		const locked = document.pointerLockElement === canvas;
+		window.__grOnPointerLockChange?.(locked);
+		// A request can land after the game has already left the run: give the mouse back.
+		if (locked && window.__grPlaying === false) {
+			document.exitPointerLock();
+		}
 	});
+	// A menu click that starts the run is the engine's to capture; asking twice upsets the browser.
+	let pressedInPlay = false;
+	canvas.addEventListener('pointerdown', () => {
+		pressedInPlay = window.__grPlaying === true;
+	}, true);
 	canvas.addEventListener('click', () => {
-		if (window.__grPlaying === true && document.pointerLockElement !== canvas) {
-			const request = canvas.requestPointerLock();
-			if (request) {
-				request.catch(() => {});
-			}
+		if (!pressedInPlay || window.__grPlaying !== true || document.pointerLockElement === canvas
+				|| !canvas.requestPointerLock) {
+			return;
+		}
+		// Older browsers throw, newer ones reject; a gamepad player needs neither to work.
+		try {
+			canvas.requestPointerLock()?.catch(() => {});
+		} catch (error) {
+			console.warn(error);
 		}
 	});
 
 	function fail(error) {
+		if (failed) {
+			return;
+		}
+		failed = true;
 		note.textContent = 'The forest could not be loaded: ' + (error.message || error);
 		loading.hidden = false;
+		retry.hidden = false;
 		console.error(error);
 	}
 
+	// Time the page has spent in view since the last call. Frames can be seconds apart, so
+	// counting timer ticks would stretch every limit; a hidden tab makes no progress to judge.
+	function visibleClock() {
+		let last = performance.now();
+		return () => {
+			const now = performance.now();
+			const passed = document.visibilityState === 'visible' ? Math.min(now - last, 5000) : 0;
+			last = now;
+			return passed;
+		};
+	}
+
+	// Offers a reload after a long silence. A slow load that then moves on takes it back.
+	let quietMs = 0;
+	let quietClock = null;
+	let booted = false;
+	function watchBoot() {
+		if (failed || booted) {
+			return;
+		}
+		quietMs += quietClock();
+		if (quietMs >= 45000) {
+			note.textContent = 'The forest is taking a long time. Keep waiting, or try again.';
+			retry.hidden = false;
+		}
+		setTimeout(watchBoot, 1000);
+	}
+
+	function stillLoading(text) {
+		quietMs = 0;
+		if (!retry.hidden) {
+			note.textContent = text;
+			retry.hidden = true;
+		}
+	}
+
 	// Ready means the engine runs and the game has finished its own warmup.
-	function awaitWarmup(waitedMs) {
+	function awaitWarmup(waitedMs, clock) {
+		if (failed) {
+			return;
+		}
 		if (window.__grWarmupDone === true) {
 			loading.hidden = true;
 			window.__godotReady = true;
 			canvas.focus();
 			return;
 		}
-		if (waitedMs > 30000) {
-			loading.hidden = true;
-		}
-		setTimeout(() => awaitWarmup(waitedMs + 100), 100);
-	}
-
-	function start() {
-		phone.hidden = true;
-		loading.hidden = false;
-		const config = $GODOT_CONFIG;
-		const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
-		if (missing.length > 0) {
-			fail(new Error('this browser is missing ' + missing.join(', ')));
+		if (waitedMs >= 300000) {
+			fail(new Error('the forest never finished waking'));
 			return;
 		}
-		const engine = new Engine(config);
-		engine.startGame({
+		if (waitedMs >= 30000) {
+			note.textContent = 'Waking the forest is taking a long time. Keep waiting, or try again.';
+			retry.hidden = false;
+		}
+		setTimeout(() => awaitWarmup(waitedMs + clock(), clock), 100);
+	}
+
+	function boot() {
+		const config = $GODOT_CONFIG;
+		if (typeof Engine === 'undefined') {
+			throw new Error('the game engine script is missing');
+		}
+		const missing = Engine.getMissingFeatures({ threads: $GODOT_THREADS_ENABLED });
+		if (missing.length > 0) {
+			throw new Error('this browser is missing ' + missing.join(', '));
+		}
+		const downloading = note.textContent;
+		let received = 0;
+		quietClock = visibleClock();
+		watchBoot();
+		new Engine(config).startGame({
 			canvas: canvas,
 			onProgress: (current, total) => {
+				if (failed) {
+					return;
+				}
+				// Called every frame, so only new bytes count as progress.
+				if (current !== received) {
+					received = current;
+					stillLoading(downloading);
+				}
 				if (total > 0) {
 					const percent = Math.min(100, Math.round((current / total) * 100));
 					fill.style.width = percent + '%';
@@ -163,10 +271,25 @@ $GODOT_HEAD_INCLUDE
 				}
 			},
 		}).then(() => {
+			booted = true;
+			if (failed) {
+				return;
+			}
+			retry.hidden = true;
 			note.textContent = 'Waking the forest\u2026';
 			fill.style.width = '100%';
-			awaitWarmup(0);
+			awaitWarmup(0, visibleClock());
 		}, fail);
+	}
+
+	function start() {
+		phone.hidden = true;
+		loading.hidden = false;
+		try {
+			boot();
+		} catch (error) {
+			fail(error);
+		}
 	}
 
 	// Phones download nothing until the visitor says they have a controller.
