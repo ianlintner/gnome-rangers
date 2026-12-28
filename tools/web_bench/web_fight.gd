@@ -13,6 +13,7 @@ const GAME_SCENE: PackedScene = preload("res://main.tscn")
 const PerfSummary: Script = preload("res://tools/capture/perf_summary.gd")
 const WebBoot := preload("res://tools/web_bench/web_boot.gd")
 const FrameStats := preload("res://tools/web_bench/frame_stats.gd")
+const BuildStamp := preload("res://tools/web_bench/build_stamp.gd")
 
 var _level: RootfallHollow = null
 var _bot: FightBot = null
@@ -27,6 +28,8 @@ var _window_frames: int = 0
 ## The boss loop heard during the fight and how many sounds were in WebAudio before it.
 var _boss_loop: String = "none"
 var _sounds_registered: int = 0
+## Each one-shot heard during the fight, with its stream length in seconds.
+var _sfx_played: Dictionary[String, float] = {}
 var _started_usec: int = 0
 var _last_usec: int = 0
 
@@ -83,6 +86,7 @@ func _process(_delta: float) -> void:
 	var delta_ms: float = float(now - _last_usec) / 1000.0
 	_last_usec = now
 	_note_boss_loop()
+	_note_sfx()
 	if elapsed >= WARMUP_SECONDS:
 		_record(elapsed, delta_ms)
 	var boss_dead: bool = _level.boss.health.is_dead()
@@ -115,6 +119,22 @@ func _note_boss_loop() -> void:
 	var player: AudioStreamPlayer = MusicDirector.boss_player()
 	if player.playing:
 		_boss_loop = player.stream.resource_path.get_file()
+
+
+func _note_sfx() -> void:
+	for node: Node in SFX.get_children():
+		var player := node as AudioStreamPlayer
+		if player != null and player.playing:
+			_sfx_played[String(player.name)] = player.stream.get_length()
+
+
+func _sfx_summary() -> String:
+	var cues: Array = _sfx_played.keys()
+	cues.sort()
+	var parts: PackedStringArray = PackedStringArray()
+	for cue: String in cues:
+		parts.append("%s:%.4f" % [cue, _sfx_played[cue]])
+	return " ".join(parts)
 
 
 func _uncap_render_rate() -> void:
@@ -199,6 +219,7 @@ func _finish(outcome: String) -> void:
 	var over_50: int = sorted.filter(func(ms: float) -> bool: return ms > 50.0).size()
 	var over_100: int = sorted.filter(func(ms: float) -> bool: return ms > 100.0).size()
 	_lines.append("act=%d" % _act)
+	_lines.append("build_commit=%s" % BuildStamp.COMMIT)
 	_lines.append("outcome=%s" % outcome)
 	_lines.append("frames=%d" % count)
 	_lines.append("median_fps=%s" % FrameStats.floor_2(median))
@@ -206,6 +227,7 @@ func _finish(outcome: String) -> void:
 	_lines.append("min_1s_fps=%s" % FrameStats.floor_2(min_1s))
 	_lines.append("sounds_registered=%d/%d" % [_sounds_registered, WebWarmup.sound_paths().size()])
 	_lines.append("boss_loop_played=%s" % _boss_loop)
+	_lines.append("sfx_played=%s" % _sfx_summary())
 	_lines.append("max_frame_ms=%.2f" % worst)
 	_lines.append("frames_gt_50ms=%d" % over_50)
 	_lines.append("frames_gt_100ms=%d" % over_100)
