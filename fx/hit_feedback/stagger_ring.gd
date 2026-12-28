@@ -7,17 +7,18 @@ const START_SCALE: float = 1.0
 const END_SCALE: float = 3.0
 const FLASH_ENERGY: float = 3.0
 
-var _material: StandardMaterial3D = StandardMaterial3D.new()
+## Kept for the whole run: freeing the last material of a kind also frees its shader, and
+## the browser then compiles it again in the middle of a fight.
+static var _template: StandardMaterial3D = null
+
+var _material: StandardMaterial3D = null
 
 @onready var _ring: MeshInstance3D = $Ring
 @onready var _flash: OmniLight3D = $Flash
 
 
 func _ready() -> void:
-	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_material.no_depth_test = true  # a big torso must not hide the ring
-	_material.albedo_color = Palette.BLANKET_OCHRE.lightened(0.35)
+	_material = _material_template().duplicate() as StandardMaterial3D
 	_ring.material_override = _material
 	_ring.scale = Vector3.ONE * START_SCALE
 	_flash.light_color = Palette.BLANKET_OCHRE
@@ -27,3 +28,13 @@ func _ready() -> void:
 	tween.tween_property(_material, "albedo_color:a", 0.0, LIFETIME).set_ease(Tween.EASE_IN)
 	tween.tween_property(_flash, "light_energy", 0.0, LIFETIME * 0.4)
 	tween.chain().tween_callback(queue_free)
+
+
+static func _material_template() -> StandardMaterial3D:
+	if _template == null:
+		_template = StandardMaterial3D.new()
+		_template.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_template.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_template.no_depth_test = true  # a big torso must not hide the ring
+		_template.albedo_color = Palette.BLANKET_OCHRE.lightened(0.35)
+	return _template

@@ -36,12 +36,7 @@ func _ready() -> void:
 		var burst: SparkBurst = BURST_SCENE.instantiate() as SparkBurst
 		add_child(burst)
 		_pool.append(burst)
-	_flash_material = StandardMaterial3D.new()
-	_flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_material.albedo_color = Color(1.0, 0.85, 0.6)
-	_flash_material.emission_enabled = true
-	_flash_material.emission = Color(1.0, 0.45, 0.15)
-	_flash_material.emission_energy_multiplier = 2.0
+	_flash_material = make_flash_material()
 
 
 func _exit_tree() -> void:
@@ -49,6 +44,17 @@ func _exit_tree() -> void:
 		EventBus.hit_feedback.disconnect(_on_hit_feedback)
 	if EventBus.poise_broken.is_connected(_on_poise_broken):
 		EventBus.poise_broken.disconnect(_on_poise_broken)
+
+
+## The victim's hit flash; also drawn once by the browser warmup.
+static func make_flash_material() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(1.0, 0.85, 0.6)
+	material.emission_enabled = true
+	material.emission = Color(1.0, 0.45, 0.15)
+	material.emission_energy_multiplier = 2.0
+	return material
 
 
 ## Maps damage to a small, clamped camera shake. Falls back to the raw amount when a

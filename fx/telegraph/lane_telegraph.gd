@@ -6,6 +6,7 @@ extends Node3D
 ## start at the release point, and every lane is draped over the ground.
 
 const GROUP := &"lane_telegraph"
+const FILL_SHADER: Shader = preload("res://fx/telegraph/lane_fill.gdshader")
 const FAN_DEGREES: Array[float] = [-14.0, 0.0, 14.0]
 const FLASH_SECONDS: float = 0.12
 const GROUND_OFFSET: float = 0.06
@@ -16,7 +17,7 @@ const MAX_THROW_LENGTH: float = 30.0
 const THROW_OVERSHOOT: float = 4.0
 const EDGE_WIDTH: float = 0.1
 ## Ribbon sample spacing, and how far above and below the feet the ground is searched.
-const SEGMENT: float = 0.5
+const SEGMENT: float = 1.5
 const PROBE_UP: float = 4.0
 const PROBE_DOWN: float = 6.0
 const EMISSION_ENERGY: float = 1.8
@@ -32,17 +33,19 @@ var elapsed: float = 0.0
 var _runner: AttackRunner = null
 var _flashing: bool = false
 var _lanes: Array[Node3D] = []
-var _fills: Array[ImmediateMesh] = []
-## Per lane: ground height at each sample, relative to this node.
-var _heights: Array[PackedFloat32Array] = []
 var _edge_material: StandardMaterial3D = null
-var _fill_material: StandardMaterial3D = null
+## The fill grows by moving the shader's `reach`; no mesh is rebuilt after setup.
+var _fill_material: ShaderMaterial = null
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
 	_edge_material = _make_material(Palette.BLANKET_RED, EDGE_ALPHA)
-	_fill_material = _make_material(Palette.BLANKET_OCHRE, FILL_ALPHA)
+	_fill_material = ShaderMaterial.new()
+	_fill_material.shader = FILL_SHADER
+	_fill_material.set_shader_parameter(&"albedo", Color(Palette.BLANKET_OCHRE, FILL_ALPHA))
+	_fill_material.set_shader_parameter(&"emission", Palette.BLANKET_OCHRE)
+	_fill_material.set_shader_parameter(&"energy", EMISSION_ENERGY)
 
 
 ## Flat length of a throw lane from the release point, for the target as it stands now.
@@ -86,6 +89,18 @@ func configure(boss: BossBase, move: BossMoveData) -> void:
 	boss.health.died.connect(_finish)
 
 
+## One flat, fully filled lane with no thrower, so the browser warmup can draw its materials.
+func preview() -> void:
+	length = 2.0
+	width = THROW_WIDTH
+	var flat := PackedFloat32Array([0.0, 0.0, 0.0])
+	var lane := Node3D.new()
+	add_child(lane)
+	_add_ribbon(lane, _edge_material, flat, 0.0, EDGE_WIDTH)
+	_add_ribbon(lane, _fill_material, flat, 0.0, width)
+	_set_fill(1.0)
+
+
 func lane_count() -> int:
 	return _lanes.size()
 
@@ -112,11 +127,9 @@ func _add_lane(yaw: float) -> void:
 	add_child(lane)
 	_lanes.append(lane)
 	var heights: PackedFloat32Array = _sample_ground(yaw)
-	_heights.append(heights)
 	for side: float in [-0.5, 0.5]:
-		var edge: ImmediateMesh = _add_ribbon(lane, _edge_material)
-		_draw_ribbon(edge, heights, side * width, EDGE_WIDTH, length)
-	_fills.append(_add_ribbon(lane, _fill_material))
+		_add_ribbon(lane, _edge_material, heights, side * width, EDGE_WIDTH)
+	_add_ribbon(lane, _fill_material, heights, 0.0, width)
 
 
 ## Ground height along a lane, one sample per [constant SEGMENT]; flat where nothing is hit.
@@ -137,39 +150,37 @@ func _sample_ground(yaw: float) -> PackedFloat32Array:
 	return heights
 
 
-func _add_ribbon(parent: Node3D, material: Material) -> ImmediateMesh:
-	var mesh := ImmediateMesh.new()
+## A static strip of `strip_width` centred `offset` metres sideways, out to `length` along -Z.
+## UV.x carries the distance along the lane in metres.
+func _add_ribbon(
+	parent: Node3D,
+	material: Material,
+	heights: PackedFloat32Array,
+	offset: float,
+	strip_width: float
+) -> void:
+	var vertices := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	for index: int in heights.size():
+		var along: float = minf(index * SEGMENT, length)
+		for half: float in [-0.5, 0.5]:
+			vertices.append(Vector3(offset + half * strip_width, heights[index], -along))
+			uvs.append(Vector2(along, half + 0.5))
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLE_STRIP, arrays)
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
-	return mesh
-
-
-## Rebuilds a strip of `strip_width` centred `offset` metres sideways, out to `reach` along -Z.
-func _draw_ribbon(
-	mesh: ImmediateMesh,
-	heights: PackedFloat32Array,
-	offset: float,
-	strip_width: float,
-	reach: float
-) -> void:
-	mesh.clear_surfaces()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for index: int in heights.size():
-		var along: float = minf(index * SEGMENT, reach)
-		for half: float in [-0.5, 0.5]:
-			mesh.surface_add_vertex(Vector3(offset + half * strip_width, heights[index], -along))
-		if along >= reach:
-			break
-	mesh.surface_end()
 
 
 func _set_fill(ratio: float) -> void:
-	var reach: float = maxf(length * ratio, 0.01)
-	for index: int in _fills.size():
-		_draw_ribbon(_fills[index], _heights[index], 0.0, width, reach)
+	_fill_material.set_shader_parameter(&"reach", maxf(length * ratio, 0.01))
 
 
 func _on_runner_phase_changed(phase: AttackRunner.Phase) -> void:
@@ -179,7 +190,7 @@ func _on_runner_phase_changed(phase: AttackRunner.Phase) -> void:
 	elapsed = duration
 	_set_fill(1.0)
 	_edge_material.emission_energy_multiplier = FLASH_ENERGY
-	_fill_material.emission_energy_multiplier = FLASH_ENERGY
+	_fill_material.set_shader_parameter(&"energy", FLASH_ENERGY)
 	get_tree().create_timer(FLASH_SECONDS, true, false, true).timeout.connect(_finish)
 
 

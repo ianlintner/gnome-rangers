@@ -31,9 +31,21 @@ func play(world_position: Vector3, strength: float) -> void:
 
 
 func _uses_cpu_particles() -> bool:
-	var adapter: String = RenderingServer.get_video_adapter_name().to_lower()
+	return _needs_cpu_particles(
+		OS.has_feature("web"),
+		RenderingServer.get_current_rendering_method(),
+		RenderingServer.get_video_adapter_name()
+	)
+
+
+## The browser and the Compatibility renderer stall on GPU particles; software renderers
+## do not draw them.
+static func _needs_cpu_particles(web: bool, method: String, adapter_name: String) -> bool:
+	var adapter: String = adapter_name.to_lower()
 	return (
-		adapter.contains("lavapipe")
+		web
+		or method == "gl_compatibility"
+		or adapter.contains("lavapipe")
 		or adapter.contains("llvmpipe")
 		or adapter.contains("swiftshader")
 	)

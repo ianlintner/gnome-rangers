@@ -27,6 +27,8 @@ var _dash_blocked: bool = false
 func _ready() -> void:
 	roar_started.connect(_on_roar_started)
 	super._ready()
+	_vfx_scene(roar_vfx_path)
+	_vfx_scene(death_vfx_path)
 	poise.apply_stats(stats)
 	health.died.connect(_spawn_death_vfx)
 	poise.poise_broken.connect(_on_poise_broken)
@@ -133,7 +135,5 @@ func _spawn_death_vfx() -> void:
 
 
 func _make_vfx(path: String) -> Node:
-	if path.is_empty() or not ResourceLoader.exists(path):
-		return null
-	var packed := load(path) as PackedScene
+	var packed: PackedScene = _vfx_scene(path)
 	return packed.instantiate() if packed != null else null
