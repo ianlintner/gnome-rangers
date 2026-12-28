@@ -29,14 +29,48 @@ func apply_quality_tier(tier: int) -> void:
 	super(tier)
 	# `super` installed a fresh private copy, so the shared `forest_day.tres` stays untouched.
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = DUSK_AMBIENT_COLOR
-	environment.ambient_light_energy = DUSK_AMBIENT_ENERGY
 	environment.adjustment_contrast = DUSK_CONTRAST
-	environment.fog_light_color = DUSK_FOG_LIGHT_COLOR
-	environment.volumetric_fog_albedo = DUSK_FOG_ALBEDO
-	($Sun as DirectionalLight3D).shadow_opacity = DUSK_SHADOW_OPACITY
+	# The browser tier already carries this level's dusk palette.
+	if tier != QualityTier.WEB:
+		environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		environment.ambient_light_color = DUSK_AMBIENT_COLOR
+		environment.ambient_light_energy = DUSK_AMBIENT_ENERGY
+		environment.fog_light_color = DUSK_FOG_LIGHT_COLOR
+		environment.volumetric_fog_albedo = DUSK_FOG_ALBEDO
+		($Sun as DirectionalLight3D).shadow_opacity = DUSK_SHADOW_OPACITY
 	_add_dusk_fill()
+
+
+func _web_atmosphere_config() -> Dictionary:
+	var anchors: Array[Vector3] = []
+	for index: int in range(1, BriarLayout.PATH_XZ.size()):
+		var side: float = 1.0 if index % 2 == 0 else -1.0
+		anchors.append(BriarLayout.path_point(index) + Vector3(side * 9.0, 0.0, -4.0))
+	var config: Dictionary = super()
+	(
+		config
+		. merge(
+			{
+				"sky_top": Color(0.50, 0.37, 0.54),
+				"sky_horizon": Color(0.97, 0.62, 0.36),
+				"ground_bottom": Color(0.22, 0.14, 0.18),
+				"fog_color": Color(0.76, 0.51, 0.47),
+				"fog_begin": 30.0,
+				"fog_end": 170.0,
+				"ambient_color": DUSK_AMBIENT_COLOR,
+				"ambient_energy": 1.3,
+				"shadow_opacity": DUSK_SHADOW_OPACITY,
+				"skip_sky_fill": true,
+				"tree_ring_color": Color(0.27, 0.17, 0.27),
+				"sun_shaft_color": Color(1.0, 0.64, 0.38, 0.26),
+				"shaft_anchors": anchors,
+				"ground_rect": BriarLayout.GROUND_RECT,
+				"crown_shade_strength": 0.85,
+			},
+			true
+		)
+	)
+	return config
 
 
 func _add_dusk_fill() -> void:

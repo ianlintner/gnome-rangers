@@ -176,14 +176,14 @@ func _apply_settings() -> void:
 	var active_level: Node = _level
 	if active_level != null and active_level.has_method(&"apply_quality_tier"):
 		var tier: int = settings.quality_tier
-		active_level.call(
-			&"apply_quality_tier",
-			(
-				RootfallHollow.QualityTier.DEV
-				if tier == Settings.TIER_DEV
-				else RootfallHollow.QualityTier.HIGH
-			)
+		var level_tier: int = (
+			RootfallHollow.QualityTier.DEV
+			if tier == Settings.TIER_DEV
+			else RootfallHollow.QualityTier.HIGH
 		)
+		if RootfallHollow.is_web_tier_default():
+			level_tier = RootfallHollow.QualityTier.WEB
+		active_level.call(&"apply_quality_tier", level_tier)
 
 
 # --- Transitions ------------------------------------------------------------
