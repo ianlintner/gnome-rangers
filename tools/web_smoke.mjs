@@ -412,48 +412,111 @@ class CDPClient {
 	}
 }
 
-function signalProcessTree(proc, signal) {
-	if (process.platform !== 'win32' && typeof proc.pid === 'number' && proc.pid > 0) {
-		try {
-			process.kill(-proc.pid, signal);
-			return;
-		} catch (err) {
-			if (err && err.code === 'ESRCH') return;
-		}
+function isProcessGroupAlive(pgid) {
+	if (process.platform === 'win32' || typeof pgid !== 'number' || pgid <= 0) {
+		return false;
 	}
 	try {
+		process.kill(-pgid, 0);
+		return true;
+	} catch (err) {
+		if (err && err.code === 'ESRCH') return false;
+		// EPERM means at least one process in the group still exists.
+		return true;
+	}
+}
+
+function signalProcessTree(proc, signal) {
+	if (!proc || typeof proc.pid !== 'number' || proc.pid <= 0) {
+		return false;
+	}
+	const leaderAlive = proc.exitCode === null && proc.signalCode === null;
+	if (process.platform !== 'win32') {
+		try {
+			process.kill(-proc.pid, signal);
+			return true;
+		} catch (err) {
+			if (err && err.code === 'ESRCH') {
+				if (!leaderAlive) return false;
+				// Non-detached child: fall back to signalling direct pid below.
+			} else if (err && err.code === 'EPERM') {
+				if (!leaderAlive) return true;
+			}
+		}
+	}
+	if (!leaderAlive) return false;
+	try {
 		proc.kill(signal);
+		return true;
 	} catch {
-		// already exited
+		return false;
 	}
 }
 
 async function terminateProcess(proc, graceMs = 5000) {
-	if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
-		proc?.stderr?.destroy?.();
+	if (!proc) return;
+	const pid = typeof proc.pid === 'number' && proc.pid > 0 ? proc.pid : null;
+	if (!pid) {
+		proc.stderr?.destroy?.();
 		return;
 	}
+	const isLeaderAlive = () => proc.exitCode === null && proc.signalCode === null;
+	const isAnyAlive = () => isLeaderAlive() || isProcessGroupAlive(pid);
+
+	if (!isAnyAlive()) {
+		proc.stderr?.destroy?.();
+		return;
+	}
+
+	const effectiveGraceMs = Math.max(50, Math.floor(graceMs));
+	const giveUpMs = effectiveGraceMs + 2000;
+
 	await new Promise((resolve) => {
 		let done = false;
+		let pollTimer = null;
+		let killTimer = null;
+		let giveUpTimer = null;
+
 		const finish = () => {
 			if (done) return;
 			done = true;
-			clearTimeout(killTimer);
-			clearTimeout(giveUpTimer);
-			proc.removeListener('exit', finish);
-			proc.removeListener('close', finish);
+			if (pollTimer) clearInterval(pollTimer);
+			if (killTimer) clearTimeout(killTimer);
+			if (giveUpTimer) clearTimeout(giveUpTimer);
+			proc.removeListener('exit', checkDone);
+			proc.removeListener('close', checkDone);
 			proc.stderr?.destroy?.();
 			resolve();
 		};
-		proc.once('exit', finish);
-		proc.once('close', finish);
+
+		const checkDone = () => {
+			if (!isAnyAlive()) {
+				finish();
+			}
+		};
+
+		proc.on('exit', checkDone);
+		proc.on('close', checkDone);
+
 		signalProcessTree(proc, 'SIGTERM');
-		const killTimer = setTimeout(() => {
-			if (proc.exitCode === null && proc.signalCode === null) {
+		if (!isAnyAlive()) {
+			finish();
+			return;
+		}
+
+		pollTimer = setInterval(checkDone, 25);
+		killTimer = setTimeout(() => {
+			if (isAnyAlive()) {
+				signalProcessTree(proc, 'SIGKILL');
+				checkDone();
+			}
+		}, effectiveGraceMs);
+		giveUpTimer = setTimeout(() => {
+			if (isAnyAlive()) {
 				signalProcessTree(proc, 'SIGKILL');
 			}
-		}, Math.max(100, graceMs));
-		const giveUpTimer = setTimeout(finish, Math.max(100, graceMs) + 2000);
+			finish();
+		}, giveUpMs);
 	});
 }
 

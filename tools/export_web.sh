@@ -110,7 +110,22 @@ import tempfile
 
 BYTES_PER_MB = 1_000_000
 BYTES_PER_MIB = 1_048_576
-KNOWN_WEB_EXPORT_RE = re.compile(r"^index\.[A-Za-z0-9._-]+$")
+KNOWN_WEB_EXPORT_FILES = frozenset(
+    {
+        "index.html",
+        "index.js",
+        "index.wasm",
+        "index.wasm.gz",
+        "index.pck",
+        "index.pck.gz",
+        "index.png",
+        "index.icon.png",
+        "index.apple-touch-icon.png",
+        "index.audio.worklet.js",
+        "index.audio.position.worklet.js",
+        "web_splash.webp",
+    }
+)
 
 
 def parse_positive_mb(raw: str, flag: str) -> float:
@@ -127,7 +142,7 @@ def parse_positive_mb(raw: str, flag: str) -> float:
 
 
 def is_known_web_export_file(name: str) -> bool:
-    return name == "web_splash.webp" or bool(KNOWN_WEB_EXPORT_RE.fullmatch(name))
+    return name in KNOWN_WEB_EXPORT_FILES
 
 
 def canonicalize_target(raw_path: pathlib.Path) -> pathlib.Path:
@@ -199,14 +214,19 @@ def validate_out_dir(repo_root: pathlib.Path, out_path: pathlib.Path) -> pathlib
 def install_export_output(repo_root: pathlib.Path, export_tmp: pathlib.Path, out_path: pathlib.Path) -> None:
     repo_real = pathlib.Path(os.path.realpath(str(repo_root)))
     out_real = validate_out_dir(repo_root, out_path)
+    staged_files = []
+    for src in sorted(export_tmp.iterdir()):
+        if src.is_symlink() or not src.is_file() or not is_known_web_export_file(src.name):
+            raise RuntimeError(f"unexpected generated export artifact in staging output: {src}")
+        staged_files.append(src)
     out_real.mkdir(parents=True, exist_ok=True)
-    for entry in list(out_real.iterdir()):
+    existing = list(out_real.iterdir())
+    for entry in existing:
         if entry.is_symlink() or not entry.is_file() or not is_known_web_export_file(entry.name):
             raise RuntimeError(f"unexpected entry in export destination during install: {entry}")
+    for entry in existing:
         entry.unlink()
-    for src in sorted(export_tmp.iterdir()):
-        if not src.is_file():
-            continue
+    for src in staged_files:
         shutil.copy2(src, out_real / src.name)
     build_root = repo_real / "build"
     if build_root in out_real.parents:
@@ -400,10 +420,18 @@ def godot_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def resolve_abs_path(raw: str, label: str) -> str:
+    if not raw.strip():
+        raise RuntimeError(f"{label} must not be empty")
+    return str(canonicalize_target(pathlib.Path(raw)))
+
+
 def set_preset_custom_templates(presets_path: pathlib.Path, release_tpl: str, debug_tpl: str) -> None:
     text = presets_path.read_text(encoding="utf-8")
-    rel_line = f'custom_template/release="{godot_escape(release_tpl)}"'
-    dbg_line = f'custom_template/debug="{godot_escape(debug_tpl)}"'
+    abs_release = resolve_abs_path(release_tpl, "custom_template/release")
+    abs_debug = resolve_abs_path(debug_tpl, "custom_template/debug") if debug_tpl else ""
+    rel_line = f'custom_template/release="{godot_escape(abs_release)}"'
+    dbg_line = f'custom_template/debug="{godot_escape(abs_debug)}"'
     if re.search(r'^custom_template/release="[^"]*"$', text, flags=re.MULTILINE):
         text = re.sub(
             r'^custom_template/release="[^"]*"$',
@@ -414,7 +442,7 @@ def set_preset_custom_templates(presets_path: pathlib.Path, release_tpl: str, de
         )
     else:
         text = text.rstrip("\n") + "\n" + rel_line + "\n"
-    if debug_tpl:
+    if abs_debug:
         if re.search(r'^custom_template/debug="[^"]*"$', text, flags=re.MULTILINE):
             text = re.sub(
                 r'^custom_template/debug="[^"]*"$',
@@ -705,6 +733,8 @@ if cmd == "validate":
     if commit_arg and not re.fullmatch(r"[0-9a-f]{40}", commit_arg):
         raise RuntimeError(f"invalid --commit SHA: {commit_arg!r}")
     validate_out_dir(pathlib.Path(sys.argv[5]), pathlib.Path(sys.argv[6]))
+elif cmd == "resolve-path":
+    print(resolve_abs_path(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "path"))
 elif cmd == "manifest":
     print(manifest_hash(pathlib.Path(sys.argv[2])))
 elif cmd == "stage-copy":
@@ -779,7 +809,8 @@ if [[ "$actual_godot_ver" != "$VERSION_PREFIX"* ]]; then
 fi
 echo "export_web.sh: using $GODOT ($actual_godot_ver)"
 
-TEMPLATES_ROOT="${GODOT_TEMPLATES_DIR:-$(default_templates_root)}"
+RAW_TEMPLATES_ROOT="${GODOT_TEMPLATES_DIR:-$(default_templates_root)}"
+TEMPLATES_ROOT="$(python3 "$HELPER" resolve-path "$RAW_TEMPLATES_ROOT" "GODOT_TEMPLATES_DIR")"
 GODOT_TEMPLATES_DIR="$TEMPLATES_ROOT" bash "$REPO_ROOT/tools/get_godot_templates.sh"
 
 WEB_RELEASE_TEMPLATE="$TEMPLATES_ROOT/$VERSION_PREFIX/web_nothreads_release.zip"
