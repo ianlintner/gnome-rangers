@@ -20,7 +20,11 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
+
+const BYTES_PER_MB = 1_000_000;
+const BYTES_PER_MIB = 1_048_576;
 
 const MIME = {
 	'.html': 'text/html; charset=utf-8',
@@ -43,6 +47,28 @@ const MIME = {
 const TITLE_NEW_GAME_BTN = { x: 640, y: 400 };
 const PAUSE_RESUME_BTN = { x: 640, y: 292 };
 
+function requireArgValue(argv, index, flag) {
+	if (index + 1 >= argv.length) {
+		throw new Error(`${flag} requires a value`);
+	}
+	const val = argv[index + 1];
+	if (typeof val !== 'string' || val.trim() === '') {
+		throw new Error(`${flag} requires a non-empty value`);
+	}
+	return val;
+}
+
+function parsePositiveNumber(raw, flag) {
+	if (typeof raw !== 'string' || raw.trim() === '') {
+		throw new Error(`${flag} must be a positive finite number (got ${JSON.stringify(raw)})`);
+	}
+	const num = Number(raw);
+	if (!Number.isFinite(num) || num <= 0) {
+		throw new Error(`${flag} must be a positive finite number (got ${JSON.stringify(raw)})`);
+	}
+	return num;
+}
+
 function parseArgs(argv) {
 	const opts = {
 		dir: 'build/web',
@@ -53,12 +79,22 @@ function parseArgs(argv) {
 	};
 	for (let i = 0; i < argv.length; i += 1) {
 		const arg = argv[i];
-		if (arg === '--dir') opts.dir = argv[++i];
-		else if (arg === '--out') opts.out = argv[++i];
-		else if (arg === '--chrome') opts.chrome = argv[++i];
-		else if (arg === '--max-wire-mb') opts.maxWireMb = Number(argv[++i]);
-		else if (arg === '--timeout') opts.timeoutSec = Number(argv[++i]);
-		else if (arg === '-h' || arg === '--help') {
+		if (arg === '--dir') {
+			opts.dir = requireArgValue(argv, i, '--dir');
+			i += 1;
+		} else if (arg === '--out') {
+			opts.out = requireArgValue(argv, i, '--out');
+			i += 1;
+		} else if (arg === '--chrome') {
+			opts.chrome = requireArgValue(argv, i, '--chrome');
+			i += 1;
+		} else if (arg === '--max-wire-mb') {
+			opts.maxWireMb = parsePositiveNumber(requireArgValue(argv, i, '--max-wire-mb'), '--max-wire-mb');
+			i += 1;
+		} else if (arg === '--timeout') {
+			opts.timeoutSec = parsePositiveNumber(requireArgValue(argv, i, '--timeout'), '--timeout');
+			i += 1;
+		} else if (arg === '-h' || arg === '--help') {
 			console.log(
 				'Usage: node tools/web_smoke.mjs --dir build/web --out build/web-captures [--chrome PATH] [--max-wire-mb 35] [--timeout 180]'
 			);
@@ -100,36 +136,116 @@ function computeInlineScriptHash(htmlText) {
 }
 
 function startStaticServer(rootDir, cspHeader) {
-	const resolvedRoot = path.resolve(rootDir);
+	const resolvedRoot = fs.realpathSync(path.resolve(rootDir));
 	const requestLog = [];
 	const server = http.createServer((req, res) => {
-		const parsed = new URL(req.url || '/', 'http://127.0.0.1');
-		const reqPath = decodeURIComponent(parsed.pathname === '/' ? '/index.html' : parsed.pathname);
-		const filePath = path.resolve(resolvedRoot, '.' + reqPath);
-		if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
-			requestLog.push({ path: reqPath, status: 403 });
-			res.writeHead(403);
-			res.end('Forbidden');
-			return;
+		let reqPath = String(req.url || '/');
+		try {
+			const method = (req.method || 'GET').toUpperCase();
+			if (method !== 'GET' && method !== 'HEAD') {
+				requestLog.push({ path: reqPath, status: 405 });
+				res.writeHead(405, { Allow: 'GET, HEAD' });
+				res.end('Method Not Allowed');
+				return;
+			}
+
+			let parsed;
+			try {
+				parsed = new URL(req.url || '/', 'http://127.0.0.1');
+				reqPath = decodeURIComponent(parsed.pathname === '/' ? '/index.html' : parsed.pathname);
+			} catch {
+				requestLog.push({ path: String(req.url || ''), status: 400 });
+				res.writeHead(400);
+				res.end('Bad Request');
+				return;
+			}
+			if (reqPath.includes('\0')) {
+				requestLog.push({ path: reqPath, status: 400 });
+				res.writeHead(400);
+				res.end('Bad Request');
+				return;
+			}
+
+			const filePath = path.resolve(resolvedRoot, '.' + reqPath);
+			if (!filePath.startsWith(resolvedRoot + path.sep) && filePath !== resolvedRoot) {
+				requestLog.push({ path: reqPath, status: 403 });
+				res.writeHead(403);
+				res.end('Forbidden');
+				return;
+			}
+
+			let realFile;
+			try {
+				realFile = fs.realpathSync(filePath);
+			} catch (err) {
+				if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR')) {
+					requestLog.push({ path: reqPath, status: 404 });
+					res.writeHead(404);
+					res.end('Not Found');
+					return;
+				}
+				const status = err && err.code === 'EACCES' ? 403 : 500;
+				requestLog.push({ path: reqPath, status });
+				res.writeHead(status);
+				res.end(status === 403 ? 'Forbidden' : 'Internal Server Error');
+				return;
+			}
+
+			if (!realFile.startsWith(resolvedRoot + path.sep) && realFile !== resolvedRoot) {
+				requestLog.push({ path: reqPath, status: 403 });
+				res.writeHead(403);
+				res.end('Forbidden');
+				return;
+			}
+
+			let stat;
+			try {
+				stat = fs.statSync(realFile);
+			} catch (err) {
+				const status = err && err.code === 'ENOENT' ? 404 : 500;
+				requestLog.push({ path: reqPath, status });
+				res.writeHead(status);
+				res.end(status === 404 ? 'Not Found' : 'Internal Server Error');
+				return;
+			}
+			if (!stat.isFile()) {
+				requestLog.push({ path: reqPath, status: 404 });
+				res.writeHead(404);
+				res.end('Not Found');
+				return;
+			}
+
+			let data;
+			try {
+				data = fs.readFileSync(realFile);
+			} catch (err) {
+				const status = err && err.code === 'EACCES' ? 403 : 500;
+				requestLog.push({ path: reqPath, status });
+				res.writeHead(status);
+				res.end(status === 403 ? 'Forbidden' : 'Internal Server Error');
+				return;
+			}
+
+			const ext = path.extname(realFile).toLowerCase();
+			const contentType = MIME[ext] || 'application/octet-stream';
+			requestLog.push({ path: reqPath, status: 200, bytes: data.length, contentType });
+			res.writeHead(200, {
+				'Content-Type': contentType,
+				'Content-Length': String(data.length),
+				'Cache-Control': 'no-store',
+				'X-Content-Type-Options': 'nosniff',
+				'Content-Security-Policy': cspHeader,
+			});
+			res.end(method === 'HEAD' ? undefined : data);
+		} catch {
+			requestLog.push({ path: reqPath, status: 500 });
+			if (!res.headersSent) {
+				res.writeHead(500);
+			}
+			if (!res.writableEnded) {
+				res.end('Internal Server Error');
+			}
 		}
-		if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-			requestLog.push({ path: reqPath, status: 404 });
-			res.writeHead(404);
-			res.end('Not Found');
-			return;
-		}
-		const ext = path.extname(filePath).toLowerCase();
-		const contentType = MIME[ext] || 'application/octet-stream';
-		const data = fs.readFileSync(filePath);
-		requestLog.push({ path: reqPath, status: 200, bytes: data.length, contentType });
-		res.writeHead(200, {
-			'Content-Type': contentType,
-			'Content-Length': String(data.length),
-			'Cache-Control': 'no-store',
-			'X-Content-Type-Options': 'nosniff',
-			'Content-Security-Policy': cspHeader,
-		});
-		res.end(data);
 	});
 	return new Promise((resolve, reject) => {
 		server.once('error', reject);
@@ -148,28 +264,95 @@ function startStaticServer(rootDir, cspHeader) {
 }
 
 class CDPClient {
-	constructor(wsUrl) {
+	constructor(wsUrl, defaultTimeoutMs = 30000) {
 		this.wsUrl = wsUrl;
+		this.defaultTimeoutMs = defaultTimeoutMs;
 		this.ws = null;
 		this.nextId = 1;
 		this.pending = new Map();
 		this.listeners = new Map();
+		this.closed = false;
+		this.closeError = null;
 	}
 
-	async connect() {
-		this.ws = new WebSocket(this.wsUrl);
+	_failAllPending(err) {
+		this.closed = true;
+		if (!this.closeError) {
+			this.closeError = err;
+		}
+		for (const [, entry] of this.pending) {
+			if (entry.timer) clearTimeout(entry.timer);
+			entry.reject(err);
+		}
+		this.pending.clear();
+	}
+
+	async connect(timeoutMs = this.defaultTimeoutMs) {
+		this.closed = false;
+		this.closeError = null;
+		const ws = new WebSocket(this.wsUrl);
+		this.ws = ws;
 		await new Promise((resolve, reject) => {
-			this.ws.addEventListener('open', resolve, { once: true });
-			this.ws.addEventListener('error', (e) => reject(new Error(`CDP WS error: ${e.message || e}`)), {
-				once: true,
-			});
+			let settled = false;
+			const timer = setTimeout(() => {
+				if (settled) return;
+				settled = true;
+				try {
+					ws.close();
+				} catch {
+					// ignore close errors on timed-out connect
+				}
+				reject(new Error(`CDP WS connect timed out after ${timeoutMs}ms`));
+			}, Math.max(1, Math.floor(timeoutMs)));
+
+			const onOpen = () => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				ws.removeEventListener('error', onError);
+				ws.removeEventListener('close', onCloseEarly);
+				resolve();
+			};
+			const onError = (e) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				ws.removeEventListener('open', onOpen);
+				ws.removeEventListener('close', onCloseEarly);
+				reject(new Error(`CDP WS error: ${e.message || e}`));
+			};
+			const onCloseEarly = (e) => {
+				if (settled) return;
+				settled = true;
+				clearTimeout(timer);
+				ws.removeEventListener('open', onOpen);
+				ws.removeEventListener('error', onError);
+				reject(new Error(`CDP WS closed before open (code=${e.code ?? 'unknown'})`));
+			};
+			ws.addEventListener('open', onOpen, { once: true });
+			ws.addEventListener('error', onError, { once: true });
+			ws.addEventListener('close', onCloseEarly, { once: true });
 		});
-		this.ws.addEventListener('message', (event) => {
-			const msg = JSON.parse(String(event.data));
+
+		ws.addEventListener('close', (e) => {
+			const reason = e.reason ? ` (${e.reason})` : '';
+			this._failAllPending(new Error(`CDP WS disconnected (code=${e.code ?? 'unknown'})${reason}`));
+		});
+		ws.addEventListener('error', (e) => {
+			this._failAllPending(new Error(`CDP WS error: ${e.message || e}`));
+		});
+		ws.addEventListener('message', (event) => {
+			let msg;
+			try {
+				msg = JSON.parse(String(event.data));
+			} catch {
+				return;
+			}
 			if (msg.id) {
 				const entry = this.pending.get(msg.id);
 				if (entry) {
 					this.pending.delete(msg.id);
+					if (entry.timer) clearTimeout(entry.timer);
 					if (msg.error) {
 						entry.reject(new Error(`CDP ${entry.method}: ${msg.error.message}`));
 					} else {
@@ -185,13 +368,29 @@ class CDPClient {
 		});
 	}
 
-	send(method, params = {}, sessionId = undefined) {
+	send(method, params = {}, sessionId = undefined, timeoutMs = this.defaultTimeoutMs) {
+		if (this.closed || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+			return Promise.reject(this.closeError || new Error(`CDP ${method}: connection is not open`));
+		}
 		const id = this.nextId++;
 		const payload = { id, method, params };
 		if (sessionId) payload.sessionId = sessionId;
+		const effectiveTimeout = Math.max(1, Math.floor(timeoutMs));
 		return new Promise((resolve, reject) => {
-			this.pending.set(id, { resolve, reject, method });
-			this.ws.send(JSON.stringify(payload));
+			const timer = setTimeout(() => {
+				if (this.pending.delete(id)) {
+					reject(new Error(`CDP ${method} timed out after ${effectiveTimeout}ms`));
+				}
+			}, effectiveTimeout);
+			this.pending.set(id, { resolve, reject, method, timer });
+			try {
+				this.ws.send(JSON.stringify(payload));
+			} catch (err) {
+				if (this.pending.delete(id)) {
+					clearTimeout(timer);
+					reject(err);
+				}
+			}
 		});
 	}
 
@@ -201,14 +400,64 @@ class CDPClient {
 		this.listeners.get(key).push(handler);
 	}
 
-	close() {
-		if (this.ws && this.ws.readyState <= 1) {
-			this.ws.close();
+	close(reason = 'CDP connection closed') {
+		this._failAllPending(new Error(reason));
+		if (this.ws && this.ws.readyState <= WebSocket.OPEN) {
+			try {
+				this.ws.close();
+			} catch {
+				// ignore close errors
+			}
 		}
 	}
 }
 
-async function launchChrome(chromePath, userDataDir) {
+function signalProcessTree(proc, signal) {
+	if (process.platform !== 'win32' && typeof proc.pid === 'number' && proc.pid > 0) {
+		try {
+			process.kill(-proc.pid, signal);
+			return;
+		} catch (err) {
+			if (err && err.code === 'ESRCH') return;
+		}
+	}
+	try {
+		proc.kill(signal);
+	} catch {
+		// already exited
+	}
+}
+
+async function terminateProcess(proc, graceMs = 5000) {
+	if (!proc || proc.exitCode !== null || proc.signalCode !== null) {
+		proc?.stderr?.destroy?.();
+		return;
+	}
+	await new Promise((resolve) => {
+		let done = false;
+		const finish = () => {
+			if (done) return;
+			done = true;
+			clearTimeout(killTimer);
+			clearTimeout(giveUpTimer);
+			proc.removeListener('exit', finish);
+			proc.removeListener('close', finish);
+			proc.stderr?.destroy?.();
+			resolve();
+		};
+		proc.once('exit', finish);
+		proc.once('close', finish);
+		signalProcessTree(proc, 'SIGTERM');
+		const killTimer = setTimeout(() => {
+			if (proc.exitCode === null && proc.signalCode === null) {
+				signalProcessTree(proc, 'SIGKILL');
+			}
+		}, Math.max(100, graceMs));
+		const giveUpTimer = setTimeout(finish, Math.max(100, graceMs) + 2000);
+	});
+}
+
+async function launchChrome(chromePath, userDataDir, timeoutMs = 20000) {
 	const args = [
 		'--headless=new',
 		'--remote-debugging-port=0',
@@ -223,26 +472,57 @@ async function launchChrome(chromePath, userDataDir) {
 	}
 	args.push('about:blank');
 
-	const proc = spawn(chromePath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-	const wsUrl = await new Promise((resolve, reject) => {
-		let stderrBuf = '';
-		const timer = setTimeout(() => {
-			reject(new Error(`Timed out waiting for Chrome DevTools WS URL. stderr:\n${stderrBuf}`));
-		}, 20000);
-		proc.stderr.on('data', (chunk) => {
-			stderrBuf += chunk.toString('utf8');
-			const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
-			if (match) {
-				clearTimeout(timer);
-				resolve(match[1]);
-			}
-		});
-		proc.once('exit', (code) => {
-			clearTimeout(timer);
-			reject(new Error(`Chrome exited early (${code}). stderr:\n${stderrBuf}`));
-		});
+	const proc = spawn(chromePath, args, {
+		stdio: ['ignore', 'ignore', 'pipe'],
+		detached: process.platform !== 'win32',
 	});
-	return { proc, wsUrl };
+	try {
+		const wsUrl = await new Promise((resolve, reject) => {
+			let stderrBuf = '';
+			let settled = false;
+			const cleanupListeners = () => {
+				clearTimeout(timer);
+				proc.stderr.removeListener('data', onData);
+				proc.removeListener('exit', onExit);
+				proc.removeListener('error', onError);
+			};
+			const timer = setTimeout(() => {
+				if (settled) return;
+				settled = true;
+				cleanupListeners();
+				reject(new Error(`Timed out after ${timeoutMs}ms waiting for Chrome DevTools WS URL. stderr:\n${stderrBuf}`));
+			}, Math.max(1, Math.floor(timeoutMs)));
+			const onData = (chunk) => {
+				if (settled) return;
+				stderrBuf += chunk.toString('utf8');
+				const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+				if (match) {
+					settled = true;
+					cleanupListeners();
+					resolve(match[1]);
+				}
+			};
+			const onExit = (code, signal) => {
+				if (settled) return;
+				settled = true;
+				cleanupListeners();
+				reject(new Error(`Chrome exited early (code=${code}, signal=${signal}). stderr:\n${stderrBuf}`));
+			};
+			const onError = (err) => {
+				if (settled) return;
+				settled = true;
+				cleanupListeners();
+				reject(new Error(`Failed to spawn Chrome: ${err.message}`));
+			};
+			proc.stderr.on('data', onData);
+			proc.once('exit', onExit);
+			proc.once('error', onError);
+		});
+		return { proc, wsUrl };
+	} catch (err) {
+		await terminateProcess(proc, 2000);
+		throw err;
+	}
 }
 
 function sleep(ms) {
@@ -399,16 +679,20 @@ class PageDriver {
 		});
 	}
 
-	send(method, params = {}) {
-		return this.cdp.send(method, params, this.sessionId);
+	send(method, params = {}, timeoutMs = undefined) {
+		return this.cdp.send(method, params, this.sessionId, timeoutMs);
 	}
 
-	async evaluate(expression) {
-		const res = await this.send('Runtime.evaluate', {
-			expression,
-			returnByValue: true,
-			awaitPromise: true,
-		});
+	async evaluate(expression, timeoutMs = undefined) {
+		const res = await this.send(
+			'Runtime.evaluate',
+			{
+				expression,
+				returnByValue: true,
+				awaitPromise: true,
+			},
+			timeoutMs
+		);
 		if (res.exceptionDetails) {
 			throw new Error(
 				`Eval error: ${res.exceptionDetails.exception?.description || res.exceptionDetails.text}`
@@ -424,9 +708,19 @@ class PageDriver {
 			if (this.errors.length > 0) {
 				throw new Error(`Errors while waiting for ${label}:\n  ${this.errors.join('\n  ')}`);
 			}
-			lastVal = await this.evaluate(expression);
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) break;
+			try {
+				lastVal = await this.evaluate(expression, remaining);
+			} catch (err) {
+				if (err && /timed out/i.test(String(err.message)) && Date.now() >= deadline) {
+					break;
+				}
+				throw err;
+			}
 			if (lastVal) return lastVal;
-			await sleep(100);
+			const pauseMs = Math.min(100, Math.max(0, deadline - Date.now()));
+			if (pauseMs > 0) await sleep(pauseMs);
 		}
 		throw new Error(`Timed out after ${timeoutMs}ms waiting for ${label} (last=${JSON.stringify(lastVal)})`);
 	}
@@ -493,8 +787,10 @@ class PageDriver {
 	}
 
 	async dispose() {
-		await this.cdp.send('Target.closeTarget', { targetId: this.targetId }).catch(() => {});
-		await this.cdp.send('Target.disposeBrowserContext', { browserContextId: this.browserContextId }).catch(() => {});
+		await this.cdp.send('Target.closeTarget', { targetId: this.targetId }, undefined, 3000).catch(() => {});
+		await this.cdp
+			.send('Target.disposeBrowserContext', { browserContextId: this.browserContextId }, undefined, 3000)
+			.catch(() => {});
 	}
 }
 
@@ -612,14 +908,18 @@ async function runProductionCheck(cdp, serverInfo, opts) {
 		if (requestedPaths.includes('/index.wasm') || requestedPaths.includes('/index.pck')) {
 			throw new Error(`Unexpected raw .wasm/.pck request in gzipped build: ${requestedPaths.join(', ')}`);
 		}
-		const maxWireBytes = Math.round(opts.maxWireMb * 1048576);
+		const maxWireBytes = Math.floor(opts.maxWireMb * BYTES_PER_MB);
 		const wireBytes = Math.max(perfTransfer.total, page.encodedBytesTotal);
 		console.log(
-			`  cold-load transferSize: perf=${(perfTransfer.total / 1048576).toFixed(2)} MiB, ` +
-				`cdp=${(page.encodedBytesTotal / 1048576).toFixed(2)} MiB (limit ${opts.maxWireMb} MiB)`
+			`  cold-load transferSize: perf=${(perfTransfer.total / BYTES_PER_MB).toFixed(2)} MB, ` +
+				`cdp=${(page.encodedBytesTotal / BYTES_PER_MB).toFixed(2)} MB ` +
+				`(${(wireBytes / BYTES_PER_MIB).toFixed(2)} MiB; limit ${opts.maxWireMb} MB = ${maxWireBytes} bytes)`
 		);
 		if (wireBytes > maxWireBytes) {
-			throw new Error(`Cold-load transferSize ${(wireBytes / 1048576).toFixed(2)} MiB exceeds ${opts.maxWireMb} MiB`);
+			throw new Error(
+				`Cold-load transferSize ${(wireBytes / BYTES_PER_MB).toFixed(2)} MB (${wireBytes} bytes) ` +
+					`exceeds ${opts.maxWireMb} MB (${maxWireBytes} bytes)`
+			);
 		}
 
 		// Click New Game and verify window.__grPlaying === true and real Pointer Lock.
@@ -666,11 +966,13 @@ async function runProductionCheck(cdp, serverInfo, opts) {
 		);
 
 		page.assertNoErrors('Production mode');
-		console.log('  PASS: cold-load <= 35 MB, 0 errors, New Game + canvas-click re-lock without telemetry');
+		console.log(`  PASS: cold-load <= ${opts.maxWireMb} MB, 0 errors, New Game + canvas-click re-lock without telemetry`);
 		return {
 			perfTransferBytes: perfTransfer.total,
 			cdpTransferBytes: page.encodedBytesTotal,
-			wireMiB: Number((wireBytes / 1048576).toFixed(2)),
+			wireBytes,
+			wireMB: Number((wireBytes / BYTES_PER_MB).toFixed(2)),
+			wireMiB: Number((wireBytes / BYTES_PER_MIB).toFixed(2)),
 		};
 	} finally {
 		await page.dispose();
@@ -888,42 +1190,61 @@ async function main() {
 
 	const serverInfo = await startStaticServer(buildDir, cspHeader);
 	const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gr-web-smoke-'));
+	const launchTimeoutMs = Math.min(20000, opts.timeoutSec * 1000);
+	const cdpDefaultTimeoutMs = Math.min(30000, opts.timeoutSec * 1000);
 	let chromeProc = null;
 	let cdp = null;
 	try {
-		const launched = await launchChrome(chromePath, profileDir);
+		const launched = await launchChrome(chromePath, profileDir, launchTimeoutMs);
 		chromeProc = launched.proc;
-		cdp = new CDPClient(launched.wsUrl);
-		await cdp.connect();
+		cdp = new CDPClient(launched.wsUrl, cdpDefaultTimeoutMs);
+		chromeProc.once('exit', (code, signal) => {
+			if (cdp) {
+				cdp.close(`Chrome exited unexpectedly (code=${code}, signal=${signal})`);
+			}
+		});
+		await cdp.connect(cdpDefaultTimeoutMs);
 
 		const prod = await runProductionCheck(cdp, serverInfo, opts);
 		const game = await runTelemetryAndGameplayCheck(cdp, serverInfo, opts);
 		await runMobileSplashCheck(cdp, serverInfo, opts);
 
 		console.log(
-			`web_smoke.mjs: ALL PASS (wire=${prod.wireMiB} MiB, wasd=${game.wasdDist}m, gamepad=${game.padDist}m, csp=${scriptHash})`
+			`web_smoke.mjs: ALL PASS (wire=${prod.wireMB} MB / ${prod.wireMiB} MiB, wasd=${game.wasdDist}m, gamepad=${game.padDist}m, csp=${scriptHash})`
 		);
 	} finally {
 		if (cdp) cdp.close();
-		if (chromeProc && !chromeProc.killed) {
-			chromeProc.kill('SIGTERM');
-			await new Promise((r) => {
-				const t = setTimeout(() => {
-					chromeProc.kill('SIGKILL');
-					r();
-				}, 5000);
-				chromeProc.once('exit', () => {
-					clearTimeout(t);
-					r();
-				});
-			});
+		await terminateProcess(chromeProc, 5000);
+		if (typeof serverInfo.server.closeAllConnections === 'function') {
+			serverInfo.server.closeAllConnections();
 		}
 		serverInfo.server.close();
 		fs.rmSync(profileDir, { recursive: true, force: true });
 	}
 }
 
-main().catch((err) => {
-	console.error(`web_smoke.mjs: FAIL — ${err && err.stack ? err.stack : err}`);
-	process.exit(1);
-});
+export {
+	BYTES_PER_MB,
+	CDPClient,
+	PageDriver,
+	launchChrome,
+	parseArgs,
+	startStaticServer,
+	terminateProcess,
+};
+
+function isMainModule() {
+	if (!process.argv[1]) return false;
+	try {
+		return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+	} catch {
+		return false;
+	}
+}
+
+if (isMainModule()) {
+	main().catch((err) => {
+		console.error(`web_smoke.mjs: FAIL — ${err && err.stack ? err.stack : err}`);
+		process.exit(1);
+	});
+}
