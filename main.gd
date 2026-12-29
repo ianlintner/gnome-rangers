@@ -78,6 +78,8 @@ func _ready() -> void:
 	var settings: Settings = Settings.new()
 	settings.load()
 	settings.apply()
+	# Owns mouse capture and the browser page hooks; it follows `state_changed`.
+	add_child(WebInputBridge.new())
 	show_menu(TITLE_MENU, &"title")
 	if RootfallHollow.is_web_tier_default():
 		web_warmup = WebWarmup.new()

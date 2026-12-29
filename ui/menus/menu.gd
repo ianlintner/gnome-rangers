@@ -93,6 +93,16 @@ func _ready() -> void:
 		focusable[0].grab_focus()
 
 
+## A confirm press belongs to the menu. Pad A is also `interact` and Space is also `dodge`,
+## so void those before the screen this button opens lets gameplay poll them.
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_accept"):
+		return
+	for action: StringName in InputMap.get_actions():
+		if not String(action).begins_with("ui_") and event.is_action(action):
+			InputSwallow.swallow(action, event)
+
+
 func _wire_focus_neighbours() -> void:
 	var buttons: Array[Button] = _focusable_buttons()
 	var count: int = buttons.size()
@@ -102,8 +112,9 @@ func _wire_focus_neighbours() -> void:
 		var button: Button = buttons[i]
 		var previous: Button = buttons[(i - 1 + count) % count]
 		var following: Button = buttons[(i + 1) % count]
-		button.focus_neighbor_left = get_path_to(previous)
-		button.focus_neighbor_right = get_path_to(following)
+		# The engine resolves these from the button, not from the menu.
+		button.focus_neighbor_left = button.get_path_to(previous)
+		button.focus_neighbor_right = button.get_path_to(following)
 		button.focus_neighbor_top = button.focus_neighbor_left
 		button.focus_neighbor_bottom = button.focus_neighbor_right
 

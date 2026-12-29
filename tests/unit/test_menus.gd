@@ -60,7 +60,7 @@ func test_each_menu_has_closed_focus_neighbour_loop() -> void:
 				NodePath(""),
 				"%s %s has a down neighbour" % [menu.scene_file_path, current.text]
 			)
-			var next: Node = menu.get_node_or_null(down)
+			var next: Node = current.get_node_or_null(down)
 			assert_not_null(next, "%s resolves %s" % [menu.scene_file_path, down])
 			assert_true(next is Button, "%s neighbour is a button" % menu.scene_file_path)
 			assert_false(
@@ -72,7 +72,7 @@ func test_each_menu_has_closed_focus_neighbour_loop() -> void:
 		for _i: int in range(buttons.size()):
 			assert_false(visited.has(cursor), "%s focus loop repeats early" % menu.scene_file_path)
 			visited.append(cursor)
-			cursor = menu.get_node(cursor.focus_neighbor_bottom) as Button
+			cursor = cursor.get_node(cursor.focus_neighbor_bottom) as Button
 		assert_eq(cursor, buttons[0], "%s focus loop closes" % menu.scene_file_path)
 		menu.free()
 
@@ -109,7 +109,7 @@ func test_focus_loop_skips_disabled_continue() -> void:
 		assert_false(visited.has(cursor), "focus loop repeats early")
 		visited.append(cursor)
 		assert_ne(cursor, continue_button, "disabled Continue never owns focus")
-		cursor = menu.get_node(cursor.focus_neighbor_bottom) as Button
+		cursor = cursor.get_node(cursor.focus_neighbor_bottom) as Button
 	assert_eq(cursor, start, "focus wraps past the disabled Continue button")
 
 
