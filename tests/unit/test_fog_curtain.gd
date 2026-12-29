@@ -66,3 +66,16 @@ func test_run_reset_restores_the_curtain_and_the_fog_wall() -> void:
 	assert_almost_eq(_gate.curtain_opacity(), 0.42, 0.001)
 	assert_true(_curtain().visible)
 	assert_true(_wall().visible)
+
+
+func test_fog_wall_skips_fog_material_on_compatibility_renderer() -> void:
+	var wall := _wall() as FogVolume
+	var is_compat: bool = (
+		OS.has_feature("web")
+		or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	)
+	if is_compat:
+		assert_null(wall.material, "gl_compatibility/web must not instantiate FogMaterial")
+	else:
+		assert_true(wall.material is FogMaterial, "desktop renderers keep volumetric FogMaterial")
+		assert_almost_eq((wall.material as FogMaterial).density, 0.12, 0.001)

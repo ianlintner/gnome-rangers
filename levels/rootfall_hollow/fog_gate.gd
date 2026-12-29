@@ -39,6 +39,7 @@ func _ready() -> void:
 	EventBus.boss_defeated.connect(_hide_fog_wall)
 	_front = get_node_or_null(seal_front_path) as Node3D
 	_back = get_node_or_null(seal_back_path) as Node3D
+	_configure_fog_wall_material()
 	_set_sealed(false)
 	var spawn: Node3D = get_node_or_null(^"BossSpawn") as Node3D
 	_boss_spawn_transform = spawn.global_transform if spawn != null else global_transform
@@ -102,6 +103,24 @@ func _on_boss_defeated(_defeated: BossBase) -> void:
 
 func _hide_fog_wall(_defeated: BossBase) -> void:
 	_set_fog_wall_visible(false)
+
+
+func _configure_fog_wall_material() -> void:
+	# FogMaterial compiles a `shader_type fog` shader unsupported by the OpenGL / WebGL2
+	# compatibility renderer; keep FogWall material-free there (FogCurtain renders the mist).
+	if (
+		OS.has_feature("web")
+		or RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	):
+		return
+	var wall: FogVolume = get_node_or_null(^"FogWall") as FogVolume
+	if wall == null or wall.material != null:
+		return
+	var material := FogMaterial.new()
+	material.density = 0.12
+	material.albedo = Color(0.55, 0.68, 0.62, 1.0)
+	material.emission = Color(0.12, 0.2, 0.16, 1.0)
+	wall.material = material
 
 
 func _set_fog_wall_visible(value: bool) -> void:
