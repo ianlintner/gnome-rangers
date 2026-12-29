@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://levels/rootfall_hollow/fog_gate.gd" id="1_gate"]
 [ext_resource type="PackedScene" path="res://actors/bosses/orc_brute/grukk.tscn" id="2_grukk"]
@@ -12,11 +12,6 @@ size = Vector3(14, 6, 1)
 
 [sub_resource type="QuadMesh" id="curtain_mesh"]
 size = Vector2(13, 8)
-
-[sub_resource type="FogMaterial" id="fog_material"]
-density = 0.12
-albedo = Color(0.55, 0.68, 0.62, 1)
-emission = Color(0.12, 0.2, 0.16, 1)
 
 [node name="FogGate" type="Area3D"]
 collision_layer = 0
@@ -33,7 +28,6 @@ shape = SubResource("trigger_shape")
 [node name="FogWall" type="FogVolume" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
 size = Vector3(13, 8, 3)
-material = SubResource("fog_material")
 
 [node name="FogCurtain" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
