@@ -57,7 +57,7 @@ func _sync_density() -> void:
 	var ratio: Variant = window.devicePixelRatio
 	if not (ratio is float or ratio is int) or not is_finite(float(ratio)) or ratio <= 0:
 		return
-	var density := clampf(float(ratio), 1.0, 4.0)
+	var density := float(ratio)
 	var root := get_window()
 	if not is_equal_approx(root.content_scale_factor, density):
 		root.content_scale_factor = density

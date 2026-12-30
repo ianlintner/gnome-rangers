@@ -8,6 +8,11 @@ const ROUTE: Array[Vector2i] = [
 	Vector2i(390, 844),
 	Vector2i(844, 390),
 	Vector2i(320, 480),
+	Vector2i(320, 420),
+	Vector2i(450, 390),
+	Vector2i(480, 320),
+	Vector2i(539, 320),
+	Vector2i(540, 320),
 	Vector2i(568, 320),
 	Vector2i(360, 640),
 	Vector2i(667, 375),
@@ -60,7 +65,11 @@ func test_first_run_leaves_space_for_counters_prompts_boss_and_aim_after_rotatio
 	var card := CARD.instantiate() as ControlsCard
 	card.layout_as_hud_overlay()
 	hud.add_child(card)
-	EventBus.boss_engaged.emit(null)
+	var boss := Node.new()
+	boss.name = "Grukk"
+	_host.add_child(boss)
+	EventBus.boss_engaged.emit(boss)
+	assert_eq(hud.boss_name_text(), "GRUKK")
 	EventBus.mount_mounted.emit()
 	EventBus.aim_changed.emit(true)
 	for size in ROUTE:
@@ -90,6 +99,12 @@ func test_first_run_leaves_space_for_counters_prompts_boss_and_aim_after_rotatio
 func test_active_pad_glyphs_follow_real_input_not_stick_drift() -> void:
 	var hud := HUD.instantiate() as Hud
 	_host.add_child(hud)
+	var card := CARD.instantiate() as ControlsCard
+	card.layout_as_hud_overlay()
+	hud.add_child(card)
+	var prompt := hud.get_node("PromptPanel") as PromptPanel
+	prompt.set_lock_candidate(true)
+	await _settle()
 	var counter := hud.get_node("FlaskCounter/Label") as Label
 	var joy := InputEventJoypadMotion.new()
 	joy.axis = JOY_AXIS_LEFT_X
@@ -97,6 +112,10 @@ func test_active_pad_glyphs_follow_real_input_not_stick_drift() -> void:
 	_host.push_input(joy, true)
 	EventBus.player_flask_changed.emit(2, 3)
 	assert_eq(counter.text, "FLASK 2/3 [D-UP]")
+	await _settle()
+	var pad_copy := _visible_text(card, card.get_global_rect())
+	assert_string_contains(pad_copy, "A / E  Dismiss")
+	assert_true(prompt.displayed_text().begins_with("[RB]"))
 	_host.push_input(InputEventMouseMotion.new(), true)
 	assert_eq(counter.text, "FLASK 2/3 [D-UP]")
 	var key := InputEventKey.new()
@@ -104,9 +123,13 @@ func test_active_pad_glyphs_follow_real_input_not_stick_drift() -> void:
 	key.physical_keycode = KEY_W
 	_host.push_input(key, true)
 	assert_eq(counter.text, "FLASK 2/3 [R]")
+	await _settle()
+	assert_string_contains(_visible_text(card, card.get_global_rect()), "E / A  Dismiss")
+	assert_true(prompt.displayed_text().begins_with("[F / MMB]"))
 	joy.axis_value = 0.05
 	_host.push_input(joy, true)
 	assert_eq(counter.text, "FLASK 2/3 [R]")
+	assert_true(prompt.displayed_text().begins_with("[F / MMB]"), "ignore drift")
 	var button := InputEventJoypadButton.new()
 	button.button_index = JOY_BUTTON_X
 	button.pressed = true
@@ -169,9 +192,25 @@ func test_compact_menus_fit_with_reachable_focus_after_rotation() -> void:
 			var centre := page.get_node("Centre") as VBoxContainer
 			var bounds := centre.get_global_rect()
 			assert_true(screen.encloses(bounds), "%s %s at %s" % [page.title_text(), bounds, view])
+			if scene == "settings":
+				assert_true(page.buttons()[0].text.begins_with("Mouse sensitivity:"))
+				assert_true(page.buttons()[4].text.begins_with("Master volume:"))
+				assert_true(page.buttons()[7].text.begins_with("Graphics:"))
+				assert_eq(page.buttons()[8].text, "Back")
 			for button: Button in page.buttons():
 				assert_true(screen.encloses(button.get_global_rect()), button.text)
 				assert_gte(button.size.y, 44.0)
+				if button.autowrap_mode == TextServer.AUTOWRAP_WORD:
+					var insets := button.get_theme_stylebox("normal").get_minimum_size()
+					var inside := button.size - insets
+					var font := button.get_theme_font("font")
+					var pts := button.get_theme_font_size("font_size")
+					var ink := font.get_multiline_string_size(
+						button.text, HORIZONTAL_ALIGNMENT_CENTER, inside.x, pts
+					)
+					assert_lte(ink.x, inside.x, button.text)
+					assert_lte(ink.y, inside.y, button.text)
+					continue
 				var label_width := (
 					button
 					. get_theme_font("font")
@@ -297,8 +336,8 @@ func test_first_prompt_is_not_pushed_below_the_window_after_a_hidden_rotation() 
 
 
 func test_hidden_camp_prompt_uses_its_slot_width_before_the_first_rotation() -> void:
-	# The first lesson owns E. Rest already has text, but the panel has never
-	# been shown, so PanelContainer has not yet allocated the label any width.
+	# The first lesson owns E. Cache Rest without offering it until dismissal.
+	# The panel has never allocated its hidden label any width.
 	var camp := Interactable.new()
 	camp.prompt_text = "Rest"
 	_host.add_child(camp)
@@ -312,7 +351,7 @@ func test_hidden_camp_prompt_uses_its_slot_width_before_the_first_rotation() -> 
 		panel.set_interactable(camp)
 		await _settle()
 		assert_false(panel.visible)
-		assert_string_contains(label.text, "Rest")
+		assert_false(label.text.contains("Rest"), "no blocked interaction during the lesson")
 		_host.size = Vector2i(initial.y, initial.x)
 		await _settle()
 		panel.set_lesson_owns_interact(false)

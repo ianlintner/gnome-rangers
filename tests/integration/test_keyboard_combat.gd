@@ -139,18 +139,32 @@ func test_keyboard_light_attack_starts_without_a_mouse_and_can_fire_while_aiming
 	assert_false(Input.is_action_pressed(&"fire"))
 
 
-func test_keyboard_heavy_attack_starts_without_a_mouse() -> void:
+func test_keyboard_heavy_charges_then_swings_on_release_without_a_mouse() -> void:
 	await _key(KEY_K, true)
 	assert_eq(_player.state_machine.current_state_name, &"AttackHeavy")
+	await wait_physics_frames(8)
+	assert_false(_player.melee.is_busy(), "holding K only charges")
 	await _key(KEY_K, false)
+	assert_true(_player.melee.is_busy(), "release starts the swing")
+	assert_eq(_player.melee.current, _player.moveset.heavy)
+	await wait_physics_frames(100)
+	assert_false(_player.melee.is_busy())
+	assert_eq(_player.state_machine.current_state_name, &"Idle")
 
 
 func test_aim_uses_the_same_key_to_fire_a_real_arrow_instead_of_a_sword_strike() -> void:
+	var fired: Array[Arrow] = []
+	_player.bow.fired.connect(func(arrow: Arrow, _ratio: float) -> void: fired.append(arrow))
 	await _key(KEY_Q, true)
 	assert_eq(_player.state_machine.current_state_name, &"Aim")
 	assert_true(_player.bow.drawing)
 	await _key(KEY_J, true)
 	assert_false(_player.bow.drawing)
+	assert_eq(fired.size(), 1, "J looses one arrow")
+	if not fired.is_empty():
+		assert_eq(fired[0].mode, Arrow.Mode.FLYING)
+		assert_gt(fired[0].velocity.length(), 0.0)
+	assert_false(_player.melee.is_busy())
 	assert_eq(_player.state_machine.current_state_name, &"Aim")
 	await _key(KEY_J, false)
 	await _key(KEY_Q, false)

@@ -40,14 +40,7 @@ func _on_flask_changed(charges: int, max_charges: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Ignore analog drift and mouse movement from capture/warping.
-	var pad := _gamepad
-	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
-		pad = true
-	elif event is InputEventJoypadButton and event.pressed:
-		pad = true
-	elif (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
-		pad = false
+	var pad := ControlsCard.prefers_pad(event, _gamepad)
 	if pad != _gamepad:
 		_gamepad = pad
 		_refresh()

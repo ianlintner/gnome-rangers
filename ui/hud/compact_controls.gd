@@ -7,7 +7,7 @@ var _page := 0
 var _pages := 0
 var _per_page := 0
 var _pad := false
-var _desktop := false
+var _overlay := false
 
 
 func _ready() -> void:
@@ -35,7 +35,11 @@ func _line(copy: String, color: Color) -> void:
 func _pair(action: StringName) -> String:
 	var keys := ControlsCard.glyphs_for_actions([action], false)
 	var pad := ControlsCard.glyphs_for_actions([action], true)
-	return "%s / %s" % [keys, pad]
+	return _ordered(keys, pad)
+
+
+func _ordered(keys: String, pad: String) -> String:
+	return "%s / %s" % ([pad, keys] if _pad else [keys, pad])
 
 
 func _desktop_row(title: String, keys: String, accent: bool = false) -> void:
@@ -84,14 +88,26 @@ func _lesson(view: Vector2) -> Rect2:
 
 func quick_help(view: Vector2) -> Rect2:
 	_clear()
-	_desktop = view.x >= 960 and view.y >= 500
-	if _desktop:
+	_overlay = true
+	if view.x >= 960 and view.y >= 500:
 		return _lesson(view)
 	add_theme_constant_override("separation", 2)
-	var narrow := view.x < 540
+	var narrow := HudBuilder.stack_panels(view)
 	var top := 126.0 if narrow else 94.0
 	var stop := view.y * 0.5 - 56.0 if narrow else view.y - 78.0
 	var width := minf(220, view.x - 16 if narrow else floorf(view.x * 0.5) - 68)
+	if not narrow and view.x < 540:
+		# Read down the side of the aiming channel on small, short displays.
+		for action: StringName in [&"interact", &"pause"]:
+			var key := ControlsCard.glyphs_for_actions([action], _pad)
+			var title := "Dismiss" if action == &"interact" else "Controls"
+			var ink := Palette.RIM_LIGHT if action == &"interact" else Palette.BLANKET_OCHRE
+			if width < 158:
+				_line(title, ink)
+				_line(key, Palette.CANOPY_HAZE)
+			else:
+				_line("%s  %s" % [key, title], ink)
+		return Rect2(8.0, top, width, 0.0)
 	_line("%s  Dismiss" % _pair(&"interact"), Palette.RIM_LIGHT)
 	_line("%s  Controls" % _pair(&"pause"), Palette.BLANKET_OCHRE)
 	var slots := clampi(floori((stop - top - 10) / 26.0) - 2, 0, 5)
@@ -99,7 +115,7 @@ func quick_help(view: Vector2) -> Rect2:
 		var move: Dictionary = ControlsCard.GROUPS[0]
 		var keys := ControlsCard.short_bindings(ControlsCard.glyphs_for_group(move, false))
 		var stick := ControlsCard.glyphs_for_group(move, true)
-		_line("%s / %s  Move" % [keys, stick], Palette.CANOPY_HAZE)
+		_line("%s  Move" % _ordered(keys, stick), Palette.CANOPY_HAZE)
 	for i: int in maxi(0, slots - 1):
 		var action: StringName = [&"attack_light", &"dodge", &"heal", &"call_mount"][i]
 		var label: String = ["Light", "Dodge", "Flask", "Call cat"][i]
@@ -135,14 +151,8 @@ func _show_page() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _desktop:
-		var pad := _pad
-		if event is InputEventJoypadButton and event.pressed:
-			pad = true
-		elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
-			pad = true
-		elif (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed():
-			pad = false
+	if _overlay:
+		var pad := ControlsCard.prefers_pad(event, _pad)
 		if pad != _pad:
 			_pad = pad
 			quick_help(get_viewport_rect().size)

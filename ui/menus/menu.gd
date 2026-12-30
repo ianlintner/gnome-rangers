@@ -102,7 +102,7 @@ func _fit_stack() -> void:
 	var small := view.x < 460 or view.y < 550
 	var gap := 4 if small else 8
 	var fits := _buttons.size() * (44 + gap) + 44 <= view.y
-	var split := not fits and view.x >= 460
+	var split := not fits
 	var available := floorf((view.x - 24) * 0.5) if split else view.x - 16
 	centre.custom_minimum_size.x = minf(420, view.x - 16)
 	centre.add_theme_constant_override("separation", 6 if small else 12)

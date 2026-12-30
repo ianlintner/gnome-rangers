@@ -272,7 +272,7 @@ func _collect_scripts(dir: String, into: Array[String]) -> void:
 func test_browser_density_tracks_logical_ui_size_without_double_scaling() -> void:
 	var viewport := get_window()
 	var prior := viewport.content_scale_factor
-	for density: float in [2.0, 1.5, 2.0, 1.0]:
+	for density: float in [2.0, 1.5, 0.8, 5.0, 2.0, 1.0]:
 		_window.devicePixelRatio = density
 		_bridge._process(0.6)
 		assert_almost_eq(viewport.content_scale_factor, density, 0.001)

@@ -24,6 +24,7 @@ const BACKING_ALPHA: float = 0.94
 
 var _gameplay_active := true
 var _lesson_owns_interact := false
+var _pad := false
 var _label: Label
 var _fog_left: float = 0.0
 var _hint_left: float = 0.0
@@ -100,7 +101,7 @@ static func backing_color() -> Color:
 
 
 ## Bracketed keyboard and gamepad bindings of `action`, e.g. "[E] / [A]".
-static func binding_hint(action: StringName) -> String:
+static func binding_hint(action: StringName, pad_first := false) -> String:
 	var keyboard: String = ControlsCard.glyphs_for_actions([action], false)
 	var pad: String = ControlsCard.glyphs_for_actions([action], true)
 	var parts: Array[String] = []
@@ -108,6 +109,8 @@ static func binding_hint(action: StringName) -> String:
 		parts.append("[%s]" % keyboard)
 	if not pad.is_empty():
 		parts.append("[%s]" % pad)
+	if pad_first:
+		parts.reverse()
 	return " / ".join(parts)
 
 
@@ -197,10 +200,10 @@ func _refresh() -> void:
 		text = _hint
 	elif _fog_left > 0.0:
 		text = FOG
-	elif not interaction_text.is_empty():
+	elif not _lesson_owns_interact and not interaction_text.is_empty():
 		text = interaction_text
 		action = &"interact"
-	elif _mount_in_range and not _mounted:
+	elif not _lesson_owns_interact and _mount_in_range and not _mounted:
 		text = MOUNT
 		action = &"interact"
 	elif _lock_candidate and not _locked:
@@ -212,14 +215,20 @@ func _refresh() -> void:
 	_verb = text
 	_action = action
 	_render()
-	var reserved := _lesson_owns_interact and action == &"interact"
-	visible = _gameplay_active and not reserved and not text.is_empty()
+	visible = _gameplay_active and not text.is_empty()
+
+
+func _input(event: InputEvent) -> void:
+	var pad := ControlsCard.prefers_pad(event, _pad)
+	if pad != _pad:
+		_pad = pad
+		_render()
 
 
 func _render() -> void:
 	if _label == null:
 		return
-	var hint: String = binding_hint(_action) if _action != &"" else ""
+	var hint: String = binding_hint(_action, _pad) if _action != &"" else ""
 	_label.text = _verb if hint.is_empty() else "%s  %s" % [hint, _verb]
 
 

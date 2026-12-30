@@ -111,11 +111,18 @@ static func overlaid_bar(bar_name: String, color: Color, parent: Node) -> Progre
 	return bar_node
 
 
+## In a short window keep both halves of the reticle clear. Stacking the
+## bottom panes needs 182 px plus the 52 px radius on either side of centre.
+static func stack_panels(view: Vector2) -> bool:
+	return view.x < 540 and view.y >= 480
+
+
 ## Arrange in the actual viewport, not a scaled 720p canvas. Keep the middle
 ## clear for aiming. Reduce track lengths (including the ghost), never text.
 static func layout(hud: CanvasLayer, view: Vector2, boss_fill: ProgressBar) -> void:
 	var full := view.x >= 1240 and view.y >= 720
-	var narrow := view.x < 540
+	var narrow := stack_panels(view)
+	var short := view.x < 540 and not narrow
 	var inset := 24.0 if full else 8.0
 	var laptop := view.x >= 960 and view.y >= 500
 	var status_width := view.x - 16.0 if narrow else floorf(view.x * 0.5) - 12.0
@@ -141,7 +148,16 @@ static func layout(hud: CanvasLayer, view: Vector2, boss_fill: ProgressBar) -> v
 	count.add_theme_font_size_override("font_size", 18 if laptop else LABEL_SIZE)
 	objective.add_theme_font_size_override("font_size", 20 if laptop else LABEL_SIZE)
 	var line_width := minf(336.0, view.x - 16.0 if narrow else status_width)
-	var line_height := 28 if laptop else 24
+	var line_height := 28 if laptop else (48 if short else 24)
+	var wrap := TextServer.AUTOWRAP_WORD_SMART if short else TextServer.AUTOWRAP_OFF
+	# Keep wrapping enabled even when there is ample room. Switching modes
+	# on rotation can leave Label with its old single-line minimum width.
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	count.autowrap_mode = wrap
+	var boss_name := boss_fill.get_parent().get_parent().get_node("BossName") as Label
+	boss_name.autowrap_mode = wrap
+	boss_name.add_theme_font_size_override("font_size", LABEL_SIZE if short else 18)
+	text.add_theme_font_size_override("font_size", LABEL_SIZE if short else PromptPanel.PROMPT_SIZE)
 	_place(
 		objective, view.x - line_width - inset, 94.0 if narrow else inset, line_width, line_height
 	)
@@ -157,6 +173,12 @@ static func layout(hud: CanvasLayer, view: Vector2, boss_fill: ProgressBar) -> v
 		_place(flask, 8, view.y - 52, 184, 44)
 		_place_prompt(prompt, 8, view.y - 112, view.x - 16, 52)
 		_boss(boss_fill, 8, view.y - 182, boss_width)
+	elif short:
+		# Two independent rows leave a 104 px clear channel even at 320 px tall.
+		var right := view.x - line_width - inset
+		_place(flask, right, 58, line_width, 44)
+		_place_prompt(prompt, right, view.y - 96, line_width, 88)
+		_boss(boss_fill, inset, view.y - 96, boss_width)
 	else:
 		# Short landscape: the boss and the interaction belong beside one another.
 		_place(flask, view.x - 192, 40, 184, 44)

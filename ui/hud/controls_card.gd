@@ -103,6 +103,19 @@ func _ready() -> void:
 		_reflow()
 
 
+## Keep the most recent intentional input. A captured pointer may warp and a
+## resting analog stick may drift while the player is using the keyboard.
+static func prefers_pad(event: InputEvent, was_pad: bool) -> bool:
+	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
+		return true
+	if event is InputEventJoypadButton and event.pressed:
+		return true
+	if event is InputEventKey or event is InputEventMouseButton:
+		if event.is_pressed():
+			return false
+	return was_pad
+
+
 ## Palette backing at card opacity; tests measure text contrast against this.
 static func backing_color() -> Color:
 	var color: Color = Palette.PANEL_BACKING
