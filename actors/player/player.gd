@@ -19,7 +19,8 @@ const ANIM_NODES: Dictionary = {
 	&"MountedAim": &"Ride",
 	&"Dismounting": &"Ride",
 	&"KnockedOff": &"KnockedOff",
-	&"Aim": &"BowAim",
+	&"Aim": &"BowDraw",
+	&"AttackHeavy": &"HeavyCharge",
 	&"Stagger": &"HitReact",
 	&"Dead": &"Death",
 }
@@ -82,7 +83,8 @@ func _ready() -> void:
 	hurtbox.damaged.connect(_on_damaged)
 	melee.animation_requested.connect(_on_attack_animation)
 	bow.draw_changed.connect(_on_draw_changed)
-	animator.setup(model, stats)
+	bow.fired.connect(_on_bow_fired)
+	animator.setup(model, stats, moveset, bow.data)
 	state_machine.state_changed.connect(_on_state_changed)
 	state_machine.transition_to(&"Idle")
 	EventBus.player_respawned.connect(revive)
@@ -293,9 +295,12 @@ func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
 	# A poise break or a throw can interrupt without costing any health.
 	if to_name in [&"Stagger", &"KnockedOff", &"Dead"]:
 		flask.cancel_sip()
-	if to_name == &"AttackLight" or to_name == &"AttackHeavy":
+	if to_name == &"AttackLight":
 		return  # the attack runner requests the attack clip itself
-	animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))
+	if to_name == &"Dodge" and get_move_direction().is_zero_approx():
+		animator.play_for_state(&"Backstep")
+	else:
+		animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))
 
 
 func _on_attack_animation(animation_name: StringName) -> void:
@@ -322,4 +327,11 @@ func _on_damaged(info: DamageInfo) -> void:
 
 
 func _on_draw_changed(ratio: float) -> void:
+	if ratio == 0.0 and state_machine.current_state_name == &"Aim":
+		animator.play_for_state(&"BowDraw")
 	EventBus.bow_draw_changed.emit(ratio)
+
+
+func _on_bow_fired(_arrow: Arrow, _ratio: float) -> void:
+	if state_machine.current_state_name == &"Aim":
+		animator.play_for_state(&"BowRelease")

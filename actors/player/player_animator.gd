@@ -30,6 +30,9 @@ const NODE_CLIPS: Dictionary = {
 }
 ## Seated nodes -> the clip that keeps playing on the rider's upper body.
 const SEATED_NODES: Dictionary = {RIDE: &"idle", &"KnockedOff": &"hit_react"}
+const NEXT_CUT: Dictionary = {
+	&"attack_light_1": &"attack_light_2", &"attack_light_2": &"attack_light_3"
+}
 const SEATED_LIBRARY: StringName = &"rider"
 
 var tree: AnimationTree = null
@@ -40,24 +43,61 @@ var _playback: AnimationNodeStateMachinePlayback = null
 var _nodes: Dictionary = {}
 var _top_speed: float = 6.0
 var _warned: bool = false
+var _visual: Node3D
+var _visual_rest: Vector3
+var _gear: RangerGear
+var _library: AnimationLibrary
 
 
 ## Builds the tree under `model` from its AnimationPlayer. Safe with few or no clips.
-func setup(model: Node, stats: CharacterStats) -> void:
+func setup(
+	model: Node, stats: CharacterStats, moves: MeleeMoveset = null, bow: BowData = null
+) -> void:
 	var player := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if player == null:
 		_warn_once("no AnimationPlayer on the player model")
 		return
 	_top_speed = maxf(stats.sprint_speed, 0.01)
 	var seated: StringName = _add_seated_clip(player)
+	var rig := _find_skeleton(player)
+	if (
+		rig != null
+		and rig.find_bone(&"mixamorig_RightHandMiddle4") >= 0
+		and rig.find_bone(&"mixamorig_LeftHandMiddle4") >= 0
+		and player.has_animation(&"idle")
+		and player.has_animation(&"walk")
+		and player.has_animation(&"run")
+		and player.has_animation(&"sprint")
+		and player.has_animation(&"dodge_roll")
+	):
+		_visual = player.get_node(player.root_node) as Node3D
+		_visual_rest = _visual.position
+		_gear = RangerGear.new()
+		player.get_node(player.root_node).add_child(_gear)
+		_gear.setup(rig)
+		RangerMotion.new().install(player, stats, moves, bow)
+		_library = player.get_animation_library(&"ranger")
 	var root := AnimationNodeStateMachine.new()
 	root.add_node(LOCOMOTION, _build_locomotion(player, stats))
 	_nodes[LOCOMOTION] = true
 	for node_name: StringName in NODE_CLIPS:
 		if player.has_animation(NODE_CLIPS[node_name]):
-			var clip := AnimationNodeAnimation.new()
-			clip.animation = NODE_CLIPS[node_name]
-			_add_node(root, node_name, clip)
+			var clip := _clip(NODE_CLIPS[node_name])
+			if _gear != null and node_name in [&"BowDraw", &"BowRelease"]:
+				_add_node(root, node_name, _bow_overlay(player, stats, clip))
+			else:
+				_add_node(root, node_name, clip)
+	if player.has_animation(&"ranger/backstep"):
+		_add_node(root, &"Backstep", _clip(&"backstep"))
+	# Carry a buffered combo through the previous follow-through instead of
+	# snapping back to the idle wrist/guard between cuts.
+	for first: StringName in NEXT_CUT:
+		if _nodes.has(first) and _nodes.has(NEXT_CUT[first]):
+			var chain := AnimationNodeStateMachineTransition.new()
+			chain.xfade_time = 0.075
+			root.add_transition(first, NEXT_CUT[first], chain)
+	if player.has_animation(&"ranger/charge"):
+		_add_node(root, &"HeavyCharge", _clip(&"charge"))
 	for node_name: StringName in SEATED_NODES:
 		var base: StringName = SEATED_NODES[node_name]
 		if seated != &"" and player.has_animation(base):
@@ -68,19 +108,35 @@ func setup(model: Node, stats: CharacterStats) -> void:
 	model.add_child(tree)
 	tree.tree_root = root
 	tree.anim_player = tree.get_path_to(player)
+	if _gear != null:
+		# Follow every physics sample, even when several ticks precede a render.
+		tree.mixer_applied.connect(_gear.follow_hands)
 	tree.active = true
-	for node_name: StringName in SEATED_NODES:
-		if _nodes.has(node_name):
+	for node_name: StringName in [RIDE, &"KnockedOff", &"BowDraw", &"BowRelease"]:
+		if _nodes.has(node_name) and root.get_node(node_name) is AnimationNodeBlendTree:
 			tree.set("parameters/%s/blend/blend_amount" % node_name, 1.0)
 	_playback = tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	_playback.start(LOCOMOTION)
+
+
+## A change in collision ownership must not pop the rider in or out of the saddle.
+## Only move the skinned model; its parent keeps the mount socket and hitbox contract.
+func pose_rider(seated: float = 1.0, offset: Vector3 = Vector3.ZERO) -> void:
+	if _visual != null:
+		_visual.position = _visual_rest + offset
+	if tree != null and _nodes.has(RIDE):
+		tree.set("parameters/Ride/blend/blend_amount", seated)
 
 
 ## Feeds the body-local horizontal velocity (x right, z back) to the locomotion blend.
 func set_velocity(local: Vector3) -> void:
 	if tree != null:
 		# BlendSpace2D axes: x = strafe right, y = forward speed, both as a fraction of sprint.
-		tree.set("parameters/Locomotion/blend_position", Vector2(local.x, -local.z) / _top_speed)
+		var speed := Vector2(local.x, -local.z) / _top_speed
+		tree.set("parameters/Locomotion/blend_position", speed)
+		if _gear != null:
+			tree.set("parameters/BowDraw/base/blend_position", speed)
+			tree.set("parameters/BowRelease/base/blend_position", speed)
 
 
 ## Plays the node for a player state; a state without a node plays `Locomotion` and logs
@@ -92,6 +148,8 @@ func play_for_state(target: StringName) -> void:
 		if target != LOCOMOTION:
 			_warn_once("no animation node '%s'; playing Locomotion" % target)
 		target = LOCOMOTION
+	if _gear != null:
+		_gear.show_for(target)
 	var current: StringName = _playback.get_current_node()
 	if current == target:
 		return
@@ -106,7 +164,12 @@ func play_clip(node_name: StringName) -> void:
 	if _playback == null or node_name.is_empty():
 		return
 	if _nodes.has(node_name):
-		_playback.start(node_name)
+		if _gear != null:
+			_gear.show_for(node_name)
+		if NEXT_CUT.get(current_node(), &"") == node_name:
+			_playback.travel(node_name)
+		else:
+			_playback.start(node_name)
 	else:
 		_warn_once("no animation node '%s'" % node_name)
 
@@ -168,20 +231,46 @@ func _build_locomotion(player: AnimationPlayer, stats: CharacterStats) -> Animat
 	return space
 
 
-## Seated legs over an upper-body clip: a Blend2 filtered to the bones [SeatedPose] keys.
-func _build_seated(player: AnimationPlayer, base: StringName, seated: StringName) -> AnimationNode:
+func _bow_overlay(
+	player: AnimationPlayer, stats: CharacterStats, bow: AnimationNodeAnimation
+) -> AnimationNodeBlendTree:
+	var rig := _find_skeleton(player)
+	var spine := rig.find_bone(&"Spine")
+	var upper: Array[NodePath] = []
+	var take := player.get_animation(bow.animation)
+	for track: int in take.get_track_count():
+		var path := take.track_get_path(track)
+		var bone := rig.find_bone(path.get_subname(0))
+		while bone >= 0 and bone != spine:
+			bone = rig.get_bone_parent(bone)
+		if bone == spine:
+			upper.append(path)
+	return _overlay(_build_locomotion(player, stats), bow, upper)
+
+
+func _build_seated(
+	player: AnimationPlayer, base: StringName, seated: StringName
+) -> AnimationNodeBlendTree:
+	var lower: Array[NodePath] = []
+	var clip := player.get_animation(seated)
+	for track: int in clip.get_track_count():
+		lower.append(clip.track_get_path(track))
+	return _overlay(_clip(base), _clip(seated), lower)
+
+
+func _overlay(
+	base: AnimationRootNode, overlay: AnimationRootNode, paths: Array[NodePath]
+) -> AnimationNodeBlendTree:
 	var blend := AnimationNodeBlendTree.new()
 	var mix := AnimationNodeBlend2.new()
 	mix.filter_enabled = true
-	var skeleton := _find_skeleton(player)
-	var prefix: String = str(player.get_node(player.root_node).get_path_to(skeleton)) + ":"
-	for bone: StringName in SeatedPose.BONES:
-		mix.set_filter_path(NodePath(prefix + bone), true)
-	blend.add_node(&"base", _clip(base))
-	blend.add_node(&"seat", _clip(seated))
+	for path: NodePath in paths:
+		mix.set_filter_path(path, true)
+	blend.add_node(&"base", base)
+	blend.add_node(&"overlay", overlay)
 	blend.add_node(&"blend", mix)
 	blend.connect_node(&"blend", 0, &"base")
-	blend.connect_node(&"blend", 1, &"seat")
+	blend.connect_node(&"blend", 1, &"overlay")
 	blend.connect_node(&"output", 0, &"blend")
 	return blend
 
@@ -194,6 +283,21 @@ func _add_seated_clip(player: AnimationPlayer) -> StringName:
 	var clip: Animation = SeatedPose.build(skeleton, player.get_node(player.root_node))
 	if clip == null:
 		return &""
+	# Use the imported tracks' exact identity. AnimationMixer caches by path, so
+	# Armature/GeneralSkeleton and %GeneralSkeleton create *two* writers to the
+	# same bone. The inactive seated clip then resets the moving legs to rest.
+	var root := player.get_node(player.root_node)
+	var prefix := str(root.get_path_to(skeleton)) + ":"
+	if player.has_animation(&"idle"):
+		var idle := player.get_animation(&"idle")
+		for i: int in idle.get_track_count():
+			var path := idle.track_get_path(i)
+			if path.get_subname_count() > 0 and path.get_subname(0) == SeatedPose.HIPS:
+				prefix = String(path.get_concatenated_names()) + ":"
+				break
+	for track: int in clip.get_track_count():
+		var bone := clip.track_get_path(track).get_subname(0)
+		clip.track_set_path(track, NodePath(prefix + bone))
 	var library := AnimationLibrary.new()
 	library.add_animation(SeatedPose.CLIP, clip)
 	if not player.has_animation_library(SEATED_LIBRARY):
@@ -211,5 +315,9 @@ func _find_skeleton(player: AnimationPlayer) -> Skeleton3D:
 
 func _clip(clip_name: StringName) -> AnimationNodeAnimation:
 	var node := AnimationNodeAnimation.new()
-	node.animation = clip_name
+	node.animation = (
+		StringName("ranger/" + clip_name)
+		if _library != null and _library.has_animation(clip_name)
+		else clip_name
+	)
 	return node
