@@ -25,7 +25,13 @@ func physics_update(delta: float) -> void:
 	if _refresh_left <= 0.0:
 		cat.nav_agent.target_position = target.global_position
 		_refresh_left = stats.path_refresh_interval
-	cat.steer(_path_direction(to_target), stats.call_speed, stats.turn_rate, delta)
+	# Brake *before* entering Idle. Coasting from full call speed consumes most of the
+	# stopping distance and carries the muzzle (then the entire torso) through the rider.
+	# steer uses acceleration while the requested speed is nonzero.
+	var remaining := to_target.length() - stats.call_stop_distance
+	var braking_speed := sqrt(2.0 * stats.acceleration * remaining)
+	var speed := minf(stats.call_speed, braking_speed)
+	cat.steer(_path_direction(to_target), speed, stats.turn_rate, delta)
 
 
 ## Direction along the navigation path, or straight at the target when there is no path.

@@ -1,5 +1,5 @@
 extends GutTest
-## Procedural feline identifiers on the cat mount: ear blades on the head bone and a curled tail.
+## Inset ears, curled tail and fitted saddle on the cat mount.
 
 var _cat: CatMount
 
@@ -74,8 +74,14 @@ func test_tail_curl_bends_the_tail_once_and_never_compounds() -> void:
 	assert_true(skeleton.get_bone_pose_rotation(bone).is_equal_approx(untouched), "zero influence")
 
 
-func test_the_saddle_bone_and_seat_are_unchanged_by_the_silhouette() -> void:
+func test_pad_follows_the_socket_and_repeated_setup_does_not_raise_it_again() -> void:
 	var skeleton: Skeleton3D = _skeleton()
 	var saddle: int = skeleton.find_bone(CatMount.SADDLE_BONE)
 	assert_ne(saddle, -1)
+	var socket := skeleton.get_bone_global_pose(saddle).origin
+	CatSilhouette.attach(_cat.model)
+	var pad := skeleton.get_node("SaddlePad") as BoneAttachment3D
+	assert_eq(pad.bone_name, CatMount.SADDLE_BONE)
+	assert_not_null((pad.get_node("Blanket") as MeshInstance3D).mesh)
+	assert_true(socket.is_equal_approx(skeleton.get_bone_global_pose(saddle).origin))
 	assert_true(skeleton.get_node("TailCurl").get_parent() == skeleton)

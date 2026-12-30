@@ -4,20 +4,20 @@ extends RefCounted
 ## reads as a cat from behind (where the rider's body hides the head) and at distance (where
 ## the model's own small ears merge into the skull).
 ##
-## No imported art: each blade is a flattened cone. It reuses a duplicate of the cat's own fur
+## No imported art: each blade is a tapered, inset cone. It reuses a duplicate of the cat's own fur
 ## material (the matte-black shader and its grazing rim from the import step), so the colour and
 ## edge light match the body exactly and the shared GLB resources are never edited.
 
 const HEAD_BONE: StringName = &"head"
 const ACCENTS_NAME: StringName = &"EarAccents"
 ## Offset of an ear's base from the head bone (m), in the cat's rest axes: sideways, up, forward.
-const BASE_OFFSET: Vector3 = Vector3(0.15, 0.26, -0.04)
-const HEIGHT: float = 0.22
-const RADIUS: float = 0.12
+const BASE_OFFSET: Vector3 = Vector3(0.115, 0.19, -0.015)
+const HEIGHT: float = 0.255
+const RADIUS: float = 0.116
 ## The blade is a cone squashed front to back so it reads as a flat triangular ear.
-const THICKNESS: float = 0.4
-const SPLAY_DEGREES: float = 28.0
-const RADIAL_SEGMENTS: int = 4
+const THICKNESS: float = 0.68
+const SPLAY_DEGREES: float = 21.0
+const RADIAL_SEGMENTS: int = 8
 
 
 ## Adds the ears under `model`'s skeleton and returns them (empty without a skeleton or head
@@ -76,5 +76,7 @@ static func _fur_material(model: Node) -> Material:
 		if body.mesh != null and body.mesh.get_surface_count() > 0:
 			var source: Material = body.get_active_material(0)
 			if source is ShaderMaterial:
-				return source.duplicate() as Material
+				var fur := source.duplicate() as ShaderMaterial
+				fur.set_shader_parameter(&"plain_fur", true)
+				return fur
 	return null

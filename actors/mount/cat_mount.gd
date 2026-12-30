@@ -55,6 +55,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 var _call_cooldown_left: float = 0.0
 var _last_prompt_available: bool = false
 var _last_prompt_in_range: bool = false
+var _boarding := CatBoarding.new()
 var _skeleton: Skeleton3D = null
 ## Index of [constant SADDLE_BONE] in [member _skeleton]; -1 without a saddle bone.
 var _saddle_bone: int = -1
@@ -161,6 +162,7 @@ func attach_rider(actor: Player) -> bool:
 	rider_seated = false
 	rider.hurtbox.damaged.connect(_check_knock_off)
 	rider.health.died.connect(_on_rider_died)
+	_boarding.begin(self, actor)
 	rider.begin_ride(self)
 	state_machine.transition_to(&"Ridden")
 	return true
@@ -193,7 +195,7 @@ func detach_rider(thrown: bool, from_direction: Vector3 = Vector3.ZERO) -> void:
 		actor.global_position = seat
 		actor.velocity = away * stats.knock_off_speed + Vector3.UP * stats.knock_off_lift
 	else:
-		actor.global_position = global_position + global_basis * stats.dismount_offset
+		actor.global_position = CatBoarding.landing(self, actor)
 		actor.velocity = Vector3.ZERO
 	actor.end_ride()
 	drive_direction = Vector3.ZERO
@@ -206,7 +208,7 @@ func detach_rider(thrown: bool, from_direction: Vector3 = Vector3.ZERO) -> void:
 	rider_dismounted.emit(actor, thrown)
 
 
-## Where the rider's feet sit: the saddle bone (or a fixed height when the model has none).
+## Rider origin relative to the saddle bone, or a fixed height without a skeleton.
 func seat_transform() -> Transform3D:
 	var basis_yaw := Basis(Vector3.UP, rotation.y)
 	var anchor: Vector3 = (
@@ -223,8 +225,7 @@ func seat_transform() -> Transform3D:
 func place_rider(weight: float = 1.0) -> void:
 	if rider == null:
 		return
-	var seat: Transform3D = seat_transform()
-	rider.global_transform = rider.global_transform.interpolate_with(seat, clampf(weight, 0.0, 1.0))
+	rider.global_transform = _boarding.climb(self, seat_transform(), weight)
 
 
 # --- Driving ------------------------------------------------------------------------------
