@@ -13,13 +13,29 @@ var _current_lock: LockOnTarget = null
 var _los_lost_for: float = 0.0
 var _player: Player = null
 var _last_candidate: bool = false
+var _reason: String = ""
 
 
 func _ready() -> void:
 	_player = get_parent() as Player
+	EventBus.player_died.connect(_on_player_died)
+
+
+func _on_player_died() -> void:
+	release()
+	_last_candidate = false
+
+
+func _exit_tree() -> void:
+	release()
+	if _last_candidate:
+		EventBus.lock_candidate_changed.emit(false)
+		_last_candidate = false
 
 
 func _physics_process(delta: float) -> void:
+	if _player == null or _player.health.is_dead():
+		return
 	if InputSwallow.just_pressed(&"lock_on"):
 		toggle()
 	elif InputSwallow.just_pressed(&"lock_switch_left"):
@@ -49,6 +65,8 @@ func toggle() -> void:
 	var best: LockOnTarget = find_best_target()
 	if best != null:
 		_set_lock(best)
+	else:
+		EventBus.lock_unavailable.emit(_reason)
 
 
 ## Nearest enabled target inside the view cone and range with a clear line of sight.
@@ -58,17 +76,27 @@ func find_best_target() -> LockOnTarget:
 	var cos_limit: float = cos(deg_to_rad(stats.lock_cone_half_angle_degrees))
 	var best: LockOnTarget = null
 	var best_distance: float = INF
+	var nearby := false
+	var obstructed := false
 	for candidate: LockOnTarget in _candidates():
 		var offset: Vector3 = candidate.get_lock_position() - _player.global_position
 		var flat := Vector3(offset.x, 0.0, offset.z)
 		var distance: float = offset.length()  # 3D: elevation counts towards range
 		if distance > stats.lock_on_range or flat.length() < 0.001:
 			continue
+		nearby = true
 		if forward.dot(flat.normalized()) < cos_limit:
 			continue
-		if distance < best_distance and _has_line_of_sight(candidate):
-			best = candidate
-			best_distance = distance
+		if distance >= best_distance:
+			continue
+		if not _has_line_of_sight(candidate):
+			obstructed = true
+			continue
+		best = candidate
+		best_distance = distance
+	_reason = "Face an enemy to lock on" if nearby else "Move closer to an enemy"
+	if obstructed:
+		_reason = "Get a clear view of the enemy"
 	return best
 
 
@@ -116,20 +144,28 @@ func tick(delta: float) -> void:
 func release() -> void:
 	if _current_lock == null:
 		return
-	if is_instance_valid(_current_lock):
-		_current_lock.set_locked(false)
+	_clear_marker()
 	_current_lock = null
 	current_target = null
 	_los_lost_for = 0.0
 	EventBus.lock_on_changed.emit(null)
 
 
+## Drop the lock before a removed actor compares equal to null, even on unload.
+func _clear_marker() -> void:
+	if not is_instance_valid(_current_lock):
+		return
+	if _current_lock.tree_exiting.is_connected(release):
+		_current_lock.tree_exiting.disconnect(release)
+	_current_lock.set_locked(false)
+
+
 func _set_lock(target: LockOnTarget) -> void:
 	if target == _current_lock:
 		return
-	if _current_lock != null and is_instance_valid(_current_lock):
-		_current_lock.set_locked(false)
+	_clear_marker()
 	_current_lock = target
+	target.tree_exiting.connect(release)
 	current_target = target.get_parent() as Node3D
 	if current_target == null:
 		current_target = target

@@ -4,7 +4,7 @@ extends PanelContainer
 ## One-line context prompts. Every input comes from EventBus state; this panel
 ## never inspects scene paths or polls gameplay nodes.
 ##
-## Priority: timed fog note > interaction > mount > whistle > lock-on.
+## Priority: failed lock > timed fog note > interaction > mount > lock-on > whistle.
 ## Action prompts carry the live keyboard and gamepad binding, read from InputMap
 ## each time the panel refreshes, so a rebound key shows without a restart.
 
@@ -22,8 +22,12 @@ const BACKING_ALPHA: float = 0.94
 ## Seconds the fog-gate note stays on screen after `boss_engaged`.
 @export var fog_prompt_duration: float = 6.0
 
+var _gameplay_active := true
+var _lesson_owns_interact := false
 var _label: Label
 var _fog_left: float = 0.0
+var _hint_left: float = 0.0
+var _hint: String = ""
 var _rebind_left: float = 0.0
 var _mount_available: bool = false
 var _mount_in_range: bool = false
@@ -66,6 +70,7 @@ func _ready() -> void:
 	EventBus.mount_mounted.connect(_on_mount_mounted)
 	EventBus.mount_dismounted.connect(_on_mount_dismounted)
 	EventBus.lock_candidate_changed.connect(_on_lock_candidate_changed)
+	EventBus.lock_unavailable.connect(_on_lock_unavailable)
 	EventBus.lock_on_changed.connect(_on_lock_on_changed)
 	EventBus.boss_engaged.connect(_on_boss_engaged)
 	EventBus.boss_defeated.connect(_on_boss_defeated)
@@ -75,7 +80,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _fog_left > 0.0:
+	if _hint_left > 0.0 or _fog_left > 0.0:
+		_hint_left = maxf(_hint_left - delta, 0.0)
 		_fog_left = maxf(_fog_left - delta, 0.0)
 		_refresh()
 	elif visible:
@@ -139,11 +145,14 @@ func set_mounted(mounted: bool) -> void:
 
 func set_lock_candidate(available: bool) -> void:
 	_lock_candidate = available
+	if available:
+		_hint_left = 0.0
 	_refresh()
 
 
 func set_locked(locked: bool) -> void:
 	_locked = locked
+	_hint_left = 0.0
 	_refresh()
 
 
@@ -153,6 +162,7 @@ func show_fog_prompt() -> void:
 
 
 func reset() -> void:
+	_hint_left = 0.0
 	_fog_left = 0.0
 	_mount_available = false
 	_mount_in_range = false
@@ -160,6 +170,18 @@ func reset() -> void:
 	_lock_candidate = false
 	_locked = false
 	_interactable = null
+	_refresh()
+
+
+## Keep the current interaction, but never draw it across pause menu actions.
+func set_gameplay_active(active: bool) -> void:
+	_gameplay_active = active
+	_refresh()
+
+
+## Keep the interaction cached, but don't invite a press the lesson will swallow.
+func set_lesson_owns_interact(reserved: bool) -> void:
+	_lesson_owns_interact = reserved
 	_refresh()
 
 
@@ -171,7 +193,9 @@ func _refresh() -> void:
 		var target: Interactable = _interactable as Interactable
 		if target != null and target.enabled:
 			interaction_text = target.prompt_text
-	if _fog_left > 0.0:
+	if _hint_left > 0.0:
+		text = _hint
+	elif _fog_left > 0.0:
 		text = FOG
 	elif not interaction_text.is_empty():
 		text = interaction_text
@@ -179,16 +203,17 @@ func _refresh() -> void:
 	elif _mount_in_range and not _mounted:
 		text = MOUNT
 		action = &"interact"
-	elif _mount_available and not _mounted:
-		text = WHISTLE
-		action = &"call_mount"
 	elif _lock_candidate and not _locked:
 		text = LOCK
 		action = &"lock_on"
+	elif _mount_available and not _mounted and not _locked:
+		text = WHISTLE
+		action = &"call_mount"
 	_verb = text
 	_action = action
 	_render()
-	visible = not text.is_empty()
+	var reserved := _lesson_owns_interact and action == &"interact"
+	visible = _gameplay_active and not reserved and not text.is_empty()
 
 
 func _render() -> void:
@@ -212,6 +237,12 @@ func _on_mount_mounted() -> void:
 
 func _on_mount_dismounted() -> void:
 	set_mounted(false)
+
+
+func _on_lock_unavailable(hint: String) -> void:
+	_hint = hint
+	_hint_left = 2.0
+	_refresh()
 
 
 func _on_lock_candidate_changed(available: bool) -> void:

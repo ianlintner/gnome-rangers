@@ -10,6 +10,16 @@ const TITLE_MENU: PackedScene = preload("res://ui/menus/title.tscn")
 var _controls_return: StringName = &"paused"
 
 
+func show_gameplay_hints(state: StringName, hud: CanvasLayer) -> void:
+	var playing := state == &"playing"
+	var card := first_run_card(hud)
+	if card != null:
+		card.visible = playing
+	var prompt := hud.get_node_or_null("PromptPanel") as PromptPanel
+	if prompt != null:
+		prompt.set_gameplay_active(playing)
+
+
 ## First New Game only: overlay the InputMap-derived card until any confirm key.
 func show_first_run_card(hud: CanvasLayer, enabled: bool) -> void:
 	var settings := Settings.new()
@@ -20,6 +30,10 @@ func show_first_run_card(hud: CanvasLayer, enabled: bool) -> void:
 		return
 	var card: ControlsCard = CONTROLS_CARD.instantiate() as ControlsCard
 	card.layout_as_hud_overlay()
+	var prompt := hud.get_node_or_null("PromptPanel") as PromptPanel
+	if prompt != null:
+		prompt.set_lesson_owns_interact(true)
+		card.tree_exiting.connect(prompt.set_lesson_owns_interact.bind(false), CONNECT_ONE_SHOT)
 	hud.add_child(card)
 
 

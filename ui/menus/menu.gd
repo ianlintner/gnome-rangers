@@ -1,6 +1,6 @@
 class_name MenuScreen
 extends Control
-## Shared menu shell: a title, a vertical column of buttons, and a closed
+## Shared menu shell: a title, a responsive grid of buttons, and a closed
 ## gamepad focus loop. Subclasses supply `menu_title` and `menu_actions`.
 ##
 ## Building buttons from data keeps every screen's focus navigation identical:
@@ -14,7 +14,7 @@ signal menu_action(action: StringName)
 
 var _title_label: Label
 var _subtitle_label: Label
-var _list: VBoxContainer
+var _list: GridContainer
 var _buttons: Array[Button] = []
 
 
@@ -68,9 +68,9 @@ func _ready() -> void:
 		_subtitle_label.add_theme_color_override(&"font_color", Palette.CANOPY_HAZE)
 		centre.add_child(_subtitle_label)
 
-	_list = VBoxContainer.new()
+	_list = GridContainer.new()
 	_list.name = "Buttons"
-	_list.add_theme_constant_override(&"separation", 8)
+	_list.add_theme_constant_override(&"h_separation", 8)
 	centre.add_child(_list)
 
 	var actions: Array = menu_actions()
@@ -78,6 +78,7 @@ func _ready() -> void:
 		var data: Dictionary = actions[i]
 		var button := Button.new()
 		button.name = "Action%d" % i
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.text = String(data.get(&"text", ""))
 		button.custom_minimum_size = Vector2(320.0, 44.0)
 		var action: StringName = StringName(data.get(&"action", &""))
@@ -87,10 +88,53 @@ func _ready() -> void:
 		button.pressed.connect(_on_action_pressed.bind(action))
 		_list.add_child(button)
 		_buttons.append(button)
-	_wire_focus_neighbours()
 	var focusable: Array[Button] = _focusable_buttons()
 	if not focusable.is_empty():
 		focusable[0].grab_focus()
+	centre.minimum_size_changed.connect(centre.set_offsets_preset.bind(Control.PRESET_CENTER))
+	get_viewport().size_changed.connect(_fit_stack)
+	_fit_stack()
+
+
+func _fit_stack() -> void:
+	var view := get_viewport_rect().size
+	var centre := get_node("Centre") as VBoxContainer
+	var small := view.x < 460 or view.y < 550
+	var gap := 4 if small else 8
+	var fits := _buttons.size() * (44 + gap) + 44 <= view.y
+	var split := not fits and view.x >= 460
+	var available := floorf((view.x - 24) * 0.5) if split else view.x - 16
+	centre.custom_minimum_size.x = minf(420, view.x - 16)
+	centre.add_theme_constant_override("separation", 6 if small else 12)
+	_title_label.add_theme_font_size_override("font_size", 24 if small else 40)
+	if _subtitle_label:
+		_subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_list.add_theme_constant_override("v_separation", gap)
+	_list.columns = 2 if split else 1
+	_wire_focus_neighbours()
+	for i: int in _buttons.size():
+		var button := _buttons[i]
+		button.custom_minimum_size.x = minf(320, available)
+		_list.move_child(button, i)
+	if split:
+		_pair_columns()
+	centre.set_offsets_preset(Control.PRESET_CENTER)
+
+
+## Keep the Down loop in logical order (input, audio/video, Back). Pair buttons
+## across each row for Left/Right without changing the action indices.
+func _pair_columns() -> void:
+	var pairs := floori(_buttons.size() * 0.5)
+	for row: int in pairs:
+		var left := _buttons[row]
+		var right := _buttons[row + pairs]
+		_list.move_child(right, row * 2 + 1)
+		if left.disabled or right.disabled:
+			continue
+		left.focus_neighbor_left = left.get_path_to(right)
+		left.focus_neighbor_right = left.focus_neighbor_left
+		right.focus_neighbor_left = right.get_path_to(left)
+		right.focus_neighbor_right = right.focus_neighbor_left
 
 
 ## A confirm press belongs to the menu. Pad A is also `interact` and Space is also `dodge`,
