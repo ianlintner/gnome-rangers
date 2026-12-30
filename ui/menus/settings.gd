@@ -69,6 +69,9 @@ static func discard_test_config(path: String = _path) -> void:
 
 func save() -> bool:
 	var config := ConfigFile.new()
+	# Preserve other sections such as legacy control bindings.
+	if FileAccess.file_exists(_path) and config.load(_path) != OK:
+		return false
 	config.set_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)
 	config.set_value(SECTION_INPUT, &"stick_sensitivity", stick_sensitivity)
 	config.set_value(SECTION_INPUT, &"invert_y", invert_y)
@@ -86,14 +89,19 @@ func load() -> bool:
 	var result: Error = config.load(_path)
 	if result != OK:
 		return false
-	mouse_sensitivity = clampf(
-		float(config.get_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)), 0.25, 2.0
+	# Old profiles stored a single sensitivity. Migrate each missing key independently.
+	var legacy := _finite_number(config.get_value(&"controls", &"look_sensitivity", 1.0), 1.0)
+	if legacy <= 0.0:
+		legacy = 1.0
+	var mouse: Variant = config.get_value(SECTION_INPUT, &"mouse_sensitivity", legacy)
+	var stick: Variant = config.get_value(SECTION_INPUT, &"stick_sensitivity", legacy)
+	var invert: Variant = config.get_value(
+		SECTION_INPUT, &"invert_y", config.get_value(&"controls", &"invert_y", false)
 	)
-	stick_sensitivity = clampf(
-		float(config.get_value(SECTION_INPUT, &"stick_sensitivity", stick_sensitivity)), 0.25, 2.0
-	)
-	invert_y = bool(config.get_value(SECTION_INPUT, &"invert_y", invert_y))
-	fov = clampf(float(config.get_value(SECTION_VIDEO, &"fov", fov)), 50.0, 100.0)
+	mouse_sensitivity = clampf(_finite_number(mouse, 1.0), 0.25, 2.0)
+	stick_sensitivity = clampf(_finite_number(stick, 1.0), 0.25, 2.0)
+	invert_y = invert if invert is bool else false
+	fov = clampf(_finite_number(config.get_value(SECTION_VIDEO, &"fov", fov), 70.0), 50.0, 100.0)
 	master_volume = clampf(
 		float(config.get_value(SECTION_AUDIO, &"master_volume", master_volume)), 0.0, 1.0
 	)
@@ -108,7 +116,13 @@ func load() -> bool:
 	return true
 
 
-## Applies audio/video settings immediately. Input and FOV values are read by their owners.
+static func _finite_number(value: Variant, fallback: float) -> float:
+	if not (value is float or value is int):
+		return fallback
+	return float(value) if is_finite(float(value)) else fallback
+
+
+## Apply audio now. GameFlow passes camera and graphics settings to the active scene.
 func apply() -> void:
 	_set_bus_volume(&"Master", master_volume)
 	_set_bus_volume(&"Music", music_volume)

@@ -6,12 +6,8 @@ extends Node3D
 ## It updates in the physics tick, not per rendered frame: its yaw is the player's movement
 ## basis and its ray is the bow's aim, so both must be frame-rate independent.
 ##
-## Look sensitivity and invert-Y are read from `user://settings.cfg` (section
-## `controls`, keys `look_sensitivity` and `invert_y`) with defaults 1.0 / false;
-## card 9 owns the settings screen that writes them.
-
-const SETTINGS_PATH: String = "user://settings.cfg"
-const SETTINGS_SECTION: String = "controls"
+## GameFlow applies the menu's settings when play begins and as they change.
+## Standalone scenes keep the rig's authored framing.
 
 ## Feel numbers; see `default_camera_tuning.tres`.
 @export var tuning: CameraTuning
@@ -22,7 +18,9 @@ const SETTINGS_SECTION: String = "controls"
 var yaw: float = 0.0
 ## Pitch in radians; negative looks down at the player.
 var pitch: float = 0.0
+## Mouse and stick use independent multipliers.
 var look_sensitivity: float = 1.0
+var stick_sensitivity: float = 1.0
 var invert_y: bool = false
 ## Node being framed while locked on, or null.
 var lock_target: Node3D = null
@@ -43,7 +41,6 @@ func _ready() -> void:
 	if tuning == null:
 		tuning = CameraTuning.new()
 	top_level = true
-	_load_settings()
 	_base_arm = tuning.arm_length
 	_arm.spring_length = _base_arm
 	_arm.margin = tuning.collision_margin
@@ -75,7 +72,7 @@ func _physics_process(delta: float) -> void:
 		_frame_lock_target(delta)
 	else:
 		var stick: Vector2 = Input.get_vector(&"look_left", &"look_right", &"look_up", &"look_down")
-		var speed: float = tuning.stick_radians_per_second * look_sensitivity * delta
+		var speed: float = tuning.stick_radians_per_second * stick_sensitivity * delta
 		look(-stick.x * speed, -stick.y * speed)
 	_ease_aim_framing(delta)
 	_apply_rotation()
@@ -177,15 +174,14 @@ func _apply_rotation() -> void:
 	_arm.rotation.x = pitch
 
 
-func _load_settings() -> void:
-	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
-		return
-	look_sensitivity = sanitize_sensitivity(
-		config.get_value(SETTINGS_SECTION, "look_sensitivity", 1.0)
-	)
-	var invert: Variant = config.get_value(SETTINGS_SECTION, "invert_y", false)
-	invert_y = invert if invert is bool else false
+## Update the idle framing even while paused, without changing aim or orientation.
+func apply_settings(settings: Settings) -> void:
+	look_sensitivity = sanitize_sensitivity(settings.mouse_sensitivity)
+	stick_sensitivity = sanitize_sensitivity(settings.stick_sensitivity)
+	invert_y = settings.invert_y
+	_base_fov = settings.fov
+	if not aiming:
+		camera.fov = _base_fov
 
 
 ## Returns `value` when it is a finite, positive number, otherwise the default 1.0.
