@@ -9,6 +9,19 @@ var _main: Node
 var _mouse_mode: Input.MouseMode
 
 
+## Model a successful write whose tail was lost on close. Use the actual file
+## path and serializer so the protection covers both stages of a repair.
+class ShortWriteSettings:
+	extends Settings
+
+	var truncate_backup := false
+
+	func _write_file(path: String, data: PackedByteArray) -> bool:
+		if path.ends_with(".corrupt") == truncate_backup:
+			return super._write_file(path, data.slice(0, 16))
+		return super._write_file(path, data)
+
+
 func before_each() -> void:
 	_mouse_mode = Input.mouse_mode
 	GameState.clear()
@@ -279,3 +292,61 @@ func test_wrong_typed_non_camera_preferences_do_not_abort_restoration() -> void:
 	assert_eq(loaded.quality_tier, Settings.DEFAULT_TIER)
 	assert_false(loaded.seen_tutorial)
 	assert_eq(loaded.fov, 85.0)
+
+
+func test_truncated_containers_retain_the_readable_settings_and_raw_file() -> void:
+	for tail: String in ["[1, 2", '{"name":4']:
+		var raw := "[controls]\ncustom_binding=42\n[video]\nfov=85.0\ntail=" + tail
+		var file := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		file.store_string(raw)
+		file.close()
+		var loaded := Settings.new()
+		assert_true(loaded.load(), tail)
+		assert_eq(loaded.fov, 85.0)
+		loaded.seen_tutorial = true
+		var saved := loaded.save()
+		for _read in 2:
+			assert_engine_error("ConfigFile parse error at " + TEST_PATH)
+		assert_true(saved, tail)
+		if not saved:
+			continue
+		var repaired := ConfigFile.new()
+		assert_eq(repaired.load(TEST_PATH), OK)
+		assert_eq(repaired.get_value("controls", "custom_binding", -1), 42)
+		assert_eq(repaired.get_value("video", "fov", 0.0), 85.0)
+		assert_true(repaired.get_value("tutorial", "seen_tutorial", false))
+		var suffix := ".corrupt" if tail.begins_with("[") else ".corrupt.1"
+		assert_eq(FileAccess.get_file_as_string(TEST_PATH + suffix), raw)
+
+
+func test_partial_write_preserves_profile_and_permits_a_clean_retry() -> void:
+	for backup: bool in [false, true]:
+		var raw := "[controls]\ncustom_binding=42\n[video]\nfov=85.0\n"
+		if backup:
+			raw += "[broken"
+		var file := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		file.store_string(raw)
+		file.close()
+		var loaded := ShortWriteSettings.new()
+		loaded.truncate_backup = backup
+		assert_true(loaded.load())
+		loaded.invert_y = true
+		assert_false(loaded.save())
+		assert_eq(FileAccess.get_file_as_string(TEST_PATH), raw)
+		assert_false(FileAccess.file_exists(TEST_PATH + ".corrupt"))
+		for sibling: String in DirAccess.get_files_at(TEST_PATH.get_base_dir()):
+			assert_false(sibling.begins_with(TEST_PATH.get_file() + ".writing."))
+		var retry := Settings.new()
+		assert_true(retry.load())
+		assert_false(retry.invert_y)
+		retry.invert_y = true
+		assert_true(retry.save())
+		if backup:
+			for _read in 4:
+				assert_engine_error("ConfigFile parse error at " + TEST_PATH)
+			assert_eq(FileAccess.get_file_as_string(TEST_PATH + ".corrupt"), raw)
+		var saved := ConfigFile.new()
+		assert_eq(saved.load(TEST_PATH), OK)
+		assert_eq(saved.get_value("controls", "custom_binding", -1), 42)
+		assert_true(saved.get_value("input", "invert_y", false))
+		assert_eq(saved.get_value("video", "fov", 0.0), 85.0)

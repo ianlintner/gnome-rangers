@@ -67,27 +67,67 @@ static func discard_test_config(path: String = _path) -> void:
 		DirAccess.remove_absolute(absolute)
 
 
-## Keep unknown fields (including bindings). A parser error leaves any valid
-## prefix in ConfigFile. Never overwrite the only copy of a damaged profile.
-static func _backup_damaged_file() -> bool:
-	var original := ProjectSettings.globalize_path(_path)
+## A malformed section and an unfinished container return different errors.
+## Both leave complete entries in ConfigFile; never treat I/O errors as damage.
+static func _is_damaged(result: Error) -> bool:
+	return result == ERR_PARSE_ERROR or result == ERR_FILE_CORRUPT
+
+
+func _write_file(path: String, data: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var success := file.store_buffer(data)
+	file.close()
+	return success
+
+
+## A full volume can report success until close. Reopen and check all bytes
+## before either trusting a backup or replacing a player's only good copy.
+func _write_verified(path: String, data: PackedByteArray) -> bool:
+	if data.is_empty() or FileAccess.file_exists(path):
+		return false
+	if _write_file(path, data) and FileAccess.get_file_as_bytes(path) == data:
+		return true
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return false
+
+
+func _backup_damaged_file(original: String) -> bool:
+	var file := FileAccess.open(original, FileAccess.READ)
+	if file == null:
+		return false
+	var length := file.get_length()
+	var raw := file.get_buffer(length)
+	file.close()
+	if raw.size() != length:
+		return false
 	var backup := original + ".corrupt"
 	var suffix := 0
 	while FileAccess.file_exists(backup):
 		suffix += 1
 		backup = original + ".corrupt.%d" % suffix
-	return DirAccess.copy_absolute(original, backup) == OK
+	return _write_verified(backup, raw)
+
+
+func _replace_profile(config: ConfigFile, damaged: bool) -> bool:
+	var original := ProjectSettings.globalize_path(_path)
+	var staged := original + ".writing.%d" % Time.get_ticks_usec()
+	if not _write_verified(staged, config.encode_to_text().to_utf8_buffer()):
+		return false
+	if not damaged or _backup_damaged_file(original):
+		if DirAccess.rename_absolute(staged, original) == OK:
+			return true
+	DirAccess.remove_absolute(staged)
+	return false
 
 
 func save() -> bool:
 	var config := ConfigFile.new()
-	if FileAccess.file_exists(_path):
-		var error := config.load(_path)
-		if error == ERR_PARSE_ERROR:
-			if not _backup_damaged_file():
-				return false
-		elif error != OK:
-			return false
+	var error := config.load(_path) if FileAccess.file_exists(_path) else OK
+	if error != OK and not _is_damaged(error):
+		return false
 	_save_gain(config, &"mouse_sensitivity", mouse_sensitivity)
 	_save_gain(config, &"stick_sensitivity", stick_sensitivity)
 	config.set_value(SECTION_INPUT, &"invert_y", invert_y)
@@ -97,7 +137,7 @@ func save() -> bool:
 	config.set_value(SECTION_AUDIO, &"music_volume", music_volume)
 	config.set_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)
 	config.set_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
-	return config.save(_path) == OK
+	return _replace_profile(config, _is_damaged(error))
 
 
 func load() -> bool:
@@ -105,7 +145,7 @@ func load() -> bool:
 	var result: Error = config.load(_path)
 	# ConfigFile keeps complete entries before a syntax error. Recover those
 	# preferences now; the first successful save also preserves the raw file.
-	if result != OK and result != ERR_PARSE_ERROR:
+	if result != OK and not _is_damaged(result):
 		return false
 	mouse_sensitivity = _gain(config, &"mouse_sensitivity")
 	stick_sensitivity = _gain(config, &"stick_sensitivity")
