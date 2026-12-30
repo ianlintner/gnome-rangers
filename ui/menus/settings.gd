@@ -67,13 +67,29 @@ static func discard_test_config(path: String = _path) -> void:
 		DirAccess.remove_absolute(absolute)
 
 
+## Keep unknown fields (including bindings). A parser error leaves any valid
+## prefix in ConfigFile. Never overwrite the only copy of a damaged profile.
+static func _backup_damaged_file() -> bool:
+	var original := ProjectSettings.globalize_path(_path)
+	var backup := original + ".corrupt"
+	var suffix := 0
+	while FileAccess.file_exists(backup):
+		suffix += 1
+		backup = original + ".corrupt.%d" % suffix
+	return DirAccess.copy_absolute(original, backup) == OK
+
+
 func save() -> bool:
 	var config := ConfigFile.new()
-	# Preserve other sections such as legacy control bindings.
-	if FileAccess.file_exists(_path) and config.load(_path) != OK:
-		return false
-	config.set_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)
-	config.set_value(SECTION_INPUT, &"stick_sensitivity", stick_sensitivity)
+	if FileAccess.file_exists(_path):
+		var error := config.load(_path)
+		if error == ERR_PARSE_ERROR:
+			if not _backup_damaged_file():
+				return false
+		elif error != OK:
+			return false
+	_save_gain(config, &"mouse_sensitivity", mouse_sensitivity)
+	_save_gain(config, &"stick_sensitivity", stick_sensitivity)
 	config.set_value(SECTION_INPUT, &"invert_y", invert_y)
 	config.set_value(SECTION_VIDEO, &"fov", fov)
 	config.set_value(SECTION_VIDEO, &"quality_tier", quality_tier)
@@ -87,33 +103,51 @@ func save() -> bool:
 func load() -> bool:
 	var config := ConfigFile.new()
 	var result: Error = config.load(_path)
-	if result != OK:
+	# ConfigFile keeps complete entries before a syntax error. Recover those
+	# preferences now; the first successful save also preserves the raw file.
+	if result != OK and result != ERR_PARSE_ERROR:
 		return false
-	# Old profiles stored a single sensitivity. Migrate each missing key independently.
-	var legacy := _finite_number(config.get_value(&"controls", &"look_sensitivity", 1.0), 1.0)
-	if legacy <= 0.0:
-		legacy = 1.0
-	var mouse: Variant = config.get_value(SECTION_INPUT, &"mouse_sensitivity", legacy)
-	var stick: Variant = config.get_value(SECTION_INPUT, &"stick_sensitivity", legacy)
+	mouse_sensitivity = _gain(config, &"mouse_sensitivity")
+	stick_sensitivity = _gain(config, &"stick_sensitivity")
 	var invert: Variant = config.get_value(
 		SECTION_INPUT, &"invert_y", config.get_value(&"controls", &"invert_y", false)
 	)
-	mouse_sensitivity = clampf(_finite_number(mouse, 1.0), 0.25, 2.0)
-	stick_sensitivity = clampf(_finite_number(stick, 1.0), 0.25, 2.0)
 	invert_y = invert if invert is bool else false
 	fov = clampf(_finite_number(config.get_value(SECTION_VIDEO, &"fov", fov), 70.0), 50.0, 100.0)
-	master_volume = clampf(
-		float(config.get_value(SECTION_AUDIO, &"master_volume", master_volume)), 0.0, 1.0
-	)
-	music_volume = clampf(
-		float(config.get_value(SECTION_AUDIO, &"music_volume", music_volume)), 0.0, 1.0
-	)
-	sfx_volume = clampf(float(config.get_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)), 0.0, 1.0)
-	quality_tier = normalize_tier(
-		int(config.get_value(SECTION_VIDEO, &"quality_tier", DEFAULT_TIER))
-	)
-	seen_tutorial = bool(config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial))
+	master_volume = _volume(config, &"master_volume", master_volume)
+	music_volume = _volume(config, &"music_volume", music_volume)
+	sfx_volume = _volume(config, &"sfx_volume", sfx_volume)
+	var tier: Variant = config.get_value(SECTION_VIDEO, &"quality_tier", DEFAULT_TIER)
+	quality_tier = TIER_HIGH if _finite_number(tier, DEFAULT_TIER) >= 1.0 else TIER_DEV
+	var seen: Variant = config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
+	seen_tutorial = seen if seen is bool else false
 	return true
+
+
+## Only explicit per-device keys use the menu bounds. The original camera
+## accepted any finite positive [controls] look_sensitivity.
+static func _gain(config: ConfigFile, key: StringName) -> float:
+	if config.has_section_key(SECTION_INPUT, key):
+		var explicit := _finite_number(config.get_value(SECTION_INPUT, key), 1.0)
+		return clampf(explicit, 0.25, 2.0)
+	var legacy := _finite_number(config.get_value(&"controls", &"look_sensitivity", 1.0), 1.0)
+	return legacy if legacy > 0.0 else 1.0
+
+
+static func _save_gain(config: ConfigFile, key: StringName, value: float) -> void:
+	# An unrelated save must not turn an inherited value into a clamped override.
+	if (
+		config.has_section_key(&"controls", &"look_sensitivity")
+		and not config.has_section_key(SECTION_INPUT, key)
+		and value == _gain(config, key)
+	):
+		return
+	config.set_value(SECTION_INPUT, key, value)
+
+
+static func _volume(config: ConfigFile, key: StringName, fallback: float) -> float:
+	var value: Variant = config.get_value(SECTION_AUDIO, key, fallback)
+	return clampf(_finite_number(value, fallback), 0.0, 1.0)
 
 
 static func _finite_number(value: Variant, fallback: float) -> float:

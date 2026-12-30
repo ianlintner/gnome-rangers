@@ -41,6 +41,7 @@ func _on_action_pressed(action: StringName) -> void:
 		EventBus.ui_sound.emit(&"ui_back")
 		menu_action.emit(action)
 		return
+	var previous: Variant = settings.get(action)
 	match action:
 		&"mouse_sensitivity":
 			settings.mouse_sensitivity = _step(settings.mouse_sensitivity, 0.25, 2.0, 0.25)
@@ -67,7 +68,11 @@ func _on_action_pressed(action: StringName) -> void:
 			)
 		_:
 			return
-	settings.save()
+	if not settings.save():
+		settings.set(action, previous)
+		_title_label.text = "NOT SAVED"
+		return
+	_title_label.text = menu_title
 	settings.apply()
 	_refresh_labels()
 	EventBus.ui_sound.emit(&"ui_confirm")
@@ -76,7 +81,9 @@ func _on_action_pressed(action: StringName) -> void:
 
 func _step(value: float, minimum: float, maximum: float, step: float) -> float:
 	var next_value: float = value + step
-	return minimum if next_value > maximum else snappedf(next_value, 0.001)
+	if value < minimum or next_value > maximum:
+		return minimum
+	return snappedf(next_value, 0.001)
 
 
 func _refresh_labels() -> void:

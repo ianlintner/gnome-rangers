@@ -13,6 +13,8 @@ func before_each() -> void:
 	_mouse_mode = Input.mouse_mode
 	GameState.clear()
 	Settings.discard_test_config(TEST_PATH)
+	Settings.discard_test_config(TEST_PATH + ".corrupt")
+	Settings.discard_test_config(TEST_PATH + ".corrupt.1")
 	Settings.configure_for_tests(TEST_PATH)
 	_main = MAIN.instantiate()
 	_main.show_first_run_tutorial = false
@@ -27,6 +29,8 @@ func after_each() -> void:
 	GameState.clear()
 	Settings.configure_for_tests(Settings.DEFAULT_PATH)
 	Settings.discard_test_config(TEST_PATH)
+	Settings.discard_test_config(TEST_PATH + ".corrupt")
+	Settings.discard_test_config(TEST_PATH + ".corrupt.1")
 	Input.mouse_mode = _mouse_mode
 	# GameFlow queues detached menus for deletion. Let Godot finish freeing them.
 	await get_tree().process_frame
@@ -169,3 +173,109 @@ func test_nonpositive_legacy_speed_uses_the_original_camera_default() -> void:
 	assert_eq(config.save(TEST_PATH), OK)
 	_press(&"new_game")
 	_check_look(_rig(), 1.0, 1.0, false)
+
+
+func test_legacy_gain_outside_menu_range_survives_audio_and_one_device_edits() -> void:
+	for gain: float in [0.1, 2.5]:
+		var config := ConfigFile.new()
+		config.set_value("controls", "look_sensitivity", gain)
+		config.set_value("controls", "custom_binding", "X")
+		assert_eq(config.save(TEST_PATH), OK)
+		_press(&"settings")
+		_press(&"music_volume")
+		_press(&"back")
+		_press(&"new_game")
+		_check_look(_rig(), gain, gain, false)
+		_main.pause()
+		_press(&"settings")
+		_press(&"mouse_sensitivity")
+		_press(&"back")
+		_press(&"resume")
+		var changed: float = _rig().look_sensitivity
+		assert_true(changed >= 0.25 and changed <= 2.0)
+		_check_look(_rig(), changed, gain, false)
+		var saved := ConfigFile.new()
+		assert_eq(saved.load(TEST_PATH), OK)
+		assert_eq(saved.get_value("controls", "custom_binding"), "X")
+		_main.quit_to_title()
+
+
+func test_a_bad_tail_does_not_permanently_lock_settings_or_tutorial() -> void:
+	var raw := "[controls]\ncustom_binding=42\n[video]\nfov=85.0\n[broken\n"
+	var file := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	file.store_string(raw)
+	file.close()
+	_press(&"settings")
+	_press(&"invert_y")
+	_press(&"back")
+	var saved := ConfigFile.new()
+	# ConfigFile reports the bad line on menu load and again on the repair read.
+	for _read in 2:
+		assert_engine_error("ConfigFile parse error at " + TEST_PATH)
+	var result := saved.load(TEST_PATH)
+	assert_eq(result, OK, "the menu repaired the broken file")
+	if result != OK:
+		return
+	assert_eq(saved.get_value("controls", "custom_binding", -1), 42)
+	assert_eq(FileAccess.get_file_as_string(TEST_PATH + ".corrupt"), raw)
+	_press(&"new_game")
+	assert_true(_rig().invert_y)
+	assert_eq(_rig().camera.fov, 85.0)
+	# A second damaged file can be repaired directly on tutorial dismissal.
+	# Its backup must not replace the original, even on the same session.
+	var second := FileAccess.get_file_as_string(TEST_PATH) + "\n[another_bad_tail\n"
+	file = FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	file.store_string(second)
+	file.close()
+	var card := ControlsCard.new()
+	add_child(card)
+	card.dismiss()
+	for _read in 2:
+		assert_engine_error("ConfigFile parse error at " + TEST_PATH)
+	assert_eq(FileAccess.get_file_as_string(TEST_PATH + ".corrupt"), raw)
+	assert_eq(FileAccess.get_file_as_string(TEST_PATH + ".corrupt.1"), second)
+	var settings := Settings.new()
+	assert_true(settings.load())
+	assert_true(settings.seen_tutorial)
+	assert_true(settings.invert_y)
+
+
+func test_rejected_save_does_not_signal_success_or_change_the_camera() -> void:
+	_press(&"new_game")
+	_main.pause()
+	_press(&"settings")
+	var menu := _main.current_menu() as MenuScreen
+	var original := menu.option_labels()
+	# Force an actual write failure. Missing parent path is never created by Settings.
+	Settings.configure_for_tests(TEST_PATH.path_join("unwritable.cfg"))
+	watch_signals(menu)
+	watch_signals(EventBus)
+	_press(&"fov")
+	assert_signal_not_emitted(menu, "menu_action")
+	assert_signal_not_emitted(EventBus, "ui_sound")
+	assert_eq(menu.option_labels(), original)
+	assert_eq(_rig().camera.fov, 70.0)
+	var heading := menu.get_node(^"Centre/Title") as Label
+	assert_true(heading.text.contains("NOT SAVED"))
+	Settings.configure_for_tests(TEST_PATH)
+	_press(&"fov")
+	assert_eq(heading.text, "SETTINGS")
+	assert_eq(_rig().camera.fov, 75.0, "one step on retry, not two")
+
+
+func test_wrong_typed_non_camera_preferences_do_not_abort_restoration() -> void:
+	var cfg := ConfigFile.new()
+	for key: String in ["master_volume", "music_volume", "sfx_volume"]:
+		cfg.set_value("audio", key, [1.0])
+	cfg.set_value("video", "quality_tier", [2])
+	cfg.set_value("video", "fov", 85.0)
+	cfg.set_value("tutorial", "seen_tutorial", [false])
+	assert_eq(cfg.save(TEST_PATH), OK)
+	var loaded := Settings.new()
+	assert_true(loaded.load())
+	assert_eq(loaded.master_volume, 1.0)
+	assert_eq(loaded.music_volume, 0.8)
+	assert_eq(loaded.sfx_volume, 0.9)
+	assert_eq(loaded.quality_tier, Settings.DEFAULT_TIER)
+	assert_false(loaded.seen_tutorial)
+	assert_eq(loaded.fov, 85.0)
