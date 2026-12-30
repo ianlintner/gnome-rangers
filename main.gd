@@ -181,6 +181,9 @@ func _apply_settings() -> void:
 	var settings: Settings = Settings.new()
 	settings.load()
 	settings.apply()
+	var player: Player = _find_player()
+	if player != null and player.camera != null:
+		player.camera.apply_settings(settings)
 	var active_level: Node = _level
 	if active_level != null and active_level.has_method(&"apply_quality_tier"):
 		var tier: int = settings.quality_tier
@@ -286,6 +289,8 @@ func resume() -> void:
 
 func open_settings(return_state: StringName) -> void:
 	_settings_return = state_for_name(return_state)
+	# The in-world Rest prompt sits behind the bottom settings button.
+	_hud.visible = false
 	show_menu(SETTINGS_MENU, &"settings")
 
 
@@ -296,6 +301,7 @@ func close_settings() -> void:
 	# one up left the player stranded on a blank viewport.
 	match _settings_return:
 		State.PAUSED:
+			_hud.visible = true
 			show_menu(PAUSE_MENU, &"paused")
 		State.TITLE, _:
 			show_menu(TITLE_MENU, &"title")

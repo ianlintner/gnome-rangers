@@ -67,10 +67,69 @@ static func discard_test_config(path: String = _path) -> void:
 		DirAccess.remove_absolute(absolute)
 
 
+## A malformed section and an unfinished container return different errors.
+## Both leave complete entries in ConfigFile; never treat I/O errors as damage.
+static func _is_damaged(result: Error) -> bool:
+	return result == ERR_PARSE_ERROR or result == ERR_FILE_CORRUPT
+
+
+func _write_file(path: String, data: PackedByteArray) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var success := file.store_buffer(data)
+	file.close()
+	return success
+
+
+## A full volume can report success until close. Reopen and check all bytes
+## before either trusting a backup or replacing a player's only good copy.
+func _write_verified(path: String, data: PackedByteArray) -> bool:
+	if data.is_empty() or FileAccess.file_exists(path):
+		return false
+	if _write_file(path, data) and FileAccess.get_file_as_bytes(path) == data:
+		return true
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return false
+
+
+func _backup_damaged_file(original: String) -> bool:
+	var file := FileAccess.open(original, FileAccess.READ)
+	if file == null:
+		return false
+	var length := file.get_length()
+	var raw := file.get_buffer(length)
+	file.close()
+	if raw.size() != length:
+		return false
+	var backup := original + ".corrupt"
+	var suffix := 0
+	while FileAccess.file_exists(backup):
+		suffix += 1
+		backup = original + ".corrupt.%d" % suffix
+	return _write_verified(backup, raw)
+
+
+func _replace_profile(config: ConfigFile, damaged: bool) -> bool:
+	var original := ProjectSettings.globalize_path(_path)
+	var staged := original + ".writing.%d" % Time.get_ticks_usec()
+	if not _write_verified(staged, config.encode_to_text().to_utf8_buffer()):
+		return false
+	if not damaged or _backup_damaged_file(original):
+		if DirAccess.rename_absolute(staged, original) == OK:
+			return true
+	DirAccess.remove_absolute(staged)
+	return false
+
+
 func save() -> bool:
 	var config := ConfigFile.new()
-	config.set_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)
-	config.set_value(SECTION_INPUT, &"stick_sensitivity", stick_sensitivity)
+	var error := config.load(_path) if FileAccess.file_exists(_path) else OK
+	if error != OK and not _is_damaged(error):
+		return false
+	_save_gain(config, &"mouse_sensitivity", mouse_sensitivity)
+	_save_gain(config, &"stick_sensitivity", stick_sensitivity)
 	config.set_value(SECTION_INPUT, &"invert_y", invert_y)
 	config.set_value(SECTION_VIDEO, &"fov", fov)
 	config.set_value(SECTION_VIDEO, &"quality_tier", quality_tier)
@@ -78,37 +137,66 @@ func save() -> bool:
 	config.set_value(SECTION_AUDIO, &"music_volume", music_volume)
 	config.set_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)
 	config.set_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
-	return config.save(_path) == OK
+	return _replace_profile(config, _is_damaged(error))
 
 
 func load() -> bool:
 	var config := ConfigFile.new()
 	var result: Error = config.load(_path)
-	if result != OK:
+	# ConfigFile keeps complete entries before a syntax error. Recover those
+	# preferences now; the first successful save also preserves the raw file.
+	if result != OK and not _is_damaged(result):
 		return false
-	mouse_sensitivity = clampf(
-		float(config.get_value(SECTION_INPUT, &"mouse_sensitivity", mouse_sensitivity)), 0.25, 2.0
+	mouse_sensitivity = _gain(config, &"mouse_sensitivity")
+	stick_sensitivity = _gain(config, &"stick_sensitivity")
+	var invert: Variant = config.get_value(
+		SECTION_INPUT, &"invert_y", config.get_value(&"controls", &"invert_y", false)
 	)
-	stick_sensitivity = clampf(
-		float(config.get_value(SECTION_INPUT, &"stick_sensitivity", stick_sensitivity)), 0.25, 2.0
-	)
-	invert_y = bool(config.get_value(SECTION_INPUT, &"invert_y", invert_y))
-	fov = clampf(float(config.get_value(SECTION_VIDEO, &"fov", fov)), 50.0, 100.0)
-	master_volume = clampf(
-		float(config.get_value(SECTION_AUDIO, &"master_volume", master_volume)), 0.0, 1.0
-	)
-	music_volume = clampf(
-		float(config.get_value(SECTION_AUDIO, &"music_volume", music_volume)), 0.0, 1.0
-	)
-	sfx_volume = clampf(float(config.get_value(SECTION_AUDIO, &"sfx_volume", sfx_volume)), 0.0, 1.0)
-	quality_tier = normalize_tier(
-		int(config.get_value(SECTION_VIDEO, &"quality_tier", DEFAULT_TIER))
-	)
-	seen_tutorial = bool(config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial))
+	invert_y = invert if invert is bool else false
+	fov = clampf(_finite_number(config.get_value(SECTION_VIDEO, &"fov", fov), 70.0), 50.0, 100.0)
+	master_volume = _volume(config, &"master_volume", master_volume)
+	music_volume = _volume(config, &"music_volume", music_volume)
+	sfx_volume = _volume(config, &"sfx_volume", sfx_volume)
+	var tier: Variant = config.get_value(SECTION_VIDEO, &"quality_tier", DEFAULT_TIER)
+	quality_tier = TIER_HIGH if _finite_number(tier, DEFAULT_TIER) >= 1.0 else TIER_DEV
+	var seen: Variant = config.get_value(SECTION_TUTORIAL, &"seen_tutorial", seen_tutorial)
+	seen_tutorial = seen if seen is bool else false
 	return true
 
 
-## Applies audio/video settings immediately. Input and FOV values are read by their owners.
+## Only explicit per-device keys use the menu bounds. The original camera
+## accepted any finite positive [controls] look_sensitivity.
+static func _gain(config: ConfigFile, key: StringName) -> float:
+	if config.has_section_key(SECTION_INPUT, key):
+		var explicit := _finite_number(config.get_value(SECTION_INPUT, key), 1.0)
+		return clampf(explicit, 0.25, 2.0)
+	var legacy := _finite_number(config.get_value(&"controls", &"look_sensitivity", 1.0), 1.0)
+	return legacy if legacy > 0.0 else 1.0
+
+
+static func _save_gain(config: ConfigFile, key: StringName, value: float) -> void:
+	# An unrelated save must not turn an inherited value into a clamped override.
+	if (
+		config.has_section_key(&"controls", &"look_sensitivity")
+		and not config.has_section_key(SECTION_INPUT, key)
+		and value == _gain(config, key)
+	):
+		return
+	config.set_value(SECTION_INPUT, key, value)
+
+
+static func _volume(config: ConfigFile, key: StringName, fallback: float) -> float:
+	var value: Variant = config.get_value(SECTION_AUDIO, key, fallback)
+	return clampf(_finite_number(value, fallback), 0.0, 1.0)
+
+
+static func _finite_number(value: Variant, fallback: float) -> float:
+	if not (value is float or value is int):
+		return fallback
+	return float(value) if is_finite(float(value)) else fallback
+
+
+## Apply audio now. GameFlow passes camera and graphics settings to the active scene.
 func apply() -> void:
 	_set_bus_volume(&"Master", master_volume)
 	_set_bus_volume(&"Music", music_volume)
