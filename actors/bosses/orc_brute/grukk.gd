@@ -41,9 +41,12 @@ func _ready() -> void:
 
 
 func reset_boss() -> void:
+	super.reset_boss()
+	# A death after victory does not start another run. Leave the fall untouched.
+	if defeated:
+		return
 	_active_clip = &""
 	_active_rate = -1.0
-	super.reset_boss()
 	_loop_animation(&"idle", 1.0)
 
 
@@ -57,12 +60,17 @@ func _physics_process(delta: float) -> void:
 		&"Idle":
 			_loop_animation(&"idle", 1.0)
 		&"Approach":
-			if phase_controller.phase >= 2 and _has_run:
+			# The navigation detour around cover stays in Approach.
+			var step := global_basis.transposed() * get_real_velocity()
+			if absf(step.x) > maxf(0.05, absf(step.z)):
+				_loop_animation(_pick_strafe_clip(step.x), STRAFE_ANIM_SPEED * speed_multiplier)
+			elif phase_controller.phase >= 2 and _has_run:
 				_loop_animation(&"run", RUN_ANIM_SPEED)
 			else:
 				_loop_animation(&"walk", WALK_ANIM_SPEED * speed_multiplier)
 		&"Strafe":
-			_loop_animation(_pick_strafe_clip(), STRAFE_ANIM_SPEED * speed_multiplier)
+			var side := global_basis.x.dot(get_real_velocity())
+			_loop_animation(_pick_strafe_clip(side), STRAFE_ANIM_SPEED * speed_multiplier)
 		&"Staggered":
 			if _active_clip != &"stagger":
 				_play_animation(&"stagger")
@@ -102,9 +110,7 @@ func _has_cached_clip(clip: StringName) -> bool:
 	return ok
 
 
-func _pick_strafe_clip() -> StringName:
-	var right: Vector3 = global_basis.x
-	var lateral: float = velocity.x * right.x + velocity.z * right.z
+func _pick_strafe_clip(lateral: float) -> StringName:
 	if lateral < -0.05 and _has_strafe_left:
 		_last_strafe_clip = &"strafe_left"
 	elif lateral > 0.05 and _has_strafe_right:
@@ -120,7 +126,9 @@ func _play_animation(clip: StringName) -> void:
 	if not is_equal_approx(_active_rate, 1.0):
 		animation_player.speed_scale = 1.0
 		_active_rate = 1.0
-	if _active_clip == clip:
+	# Replacing an attack or entering phase two can request the same one-shot
+	# while the locomotion cache is suspended. Restart with the new timer.
+	if animation_player.current_animation == clip:
 		animation_player.stop()
 	animation_player.play(clip, BLEND_ACTION)
 	_active_clip = clip

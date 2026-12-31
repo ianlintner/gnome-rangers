@@ -349,8 +349,49 @@ func test_strafe_sidesteps_laterally_and_reset_restores_upright_idle() -> void:
 	(_boss.get_node("HurtboxBody") as BossHurtbox).receive_damage(lethal)
 	await _step_frames(115)
 	assert_lt(_bone_world("Hips").y, 0.35, "collapsed on floor after death")
+	assert_true(GameState.is_won())
+	EventBus.player_died.emit()
+	await _step_frames(20)
+	assert_eq(_boss.state_machine.current_state_name, &"Dead")
+	assert_lt(_bone_world("Hips").y, 0.35, "a death after victory leaves the body down")
 	GameState.reset_run()
 	await _step_frames(15)
 	assert_eq(_boss.state_machine.current_state_name, &"Idle")
 	assert_eq(_boss.animation_player.current_animation, &"idle")
 	assert_gt(_bone_world("Hips").y, 1.8, "reset restores Grukk upright into idle")
+
+
+func test_replaced_attacks_restart_the_clip_alongside_the_runner() -> void:
+	_boss.target = _player
+	for id: StringName in MOVE_PATHS:
+		var move := load(String(MOVE_PATHS[id])) as BossMoveData
+		assert_true(_boss.start_move(move))
+		await _step_frames(12)
+		assert_gt(_boss.animation_player.current_animation_position, 0.1)
+		assert_true(_boss.start_move(move))
+		assert_eq(_boss.runner.elapsed, 0.0)
+		assert_eq(_boss.animation_player.current_animation_position, 0.0, str(id))
+
+
+func test_approach_uses_side_steps_to_skirt_cover() -> void:
+	var wall := StaticBody3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(6.0, 5.0, 0.5)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	wall.add_child(collider)
+	wall.position = Vector3(0, 2.5, -2.7)
+	add_child_autofree(wall)
+	_player.position.z = -22.0
+	_boss.engage(_player)
+	var steps := 0
+	for tick: int in range(120):
+		await get_tree().physics_frame
+		var local := _boss.global_basis.inverse() * _boss.get_real_velocity()
+		if _boss.state_machine.current_state_name != &"Approach":
+			continue
+		if absf(local.x) > absf(local.z) + 1.0:
+			steps += 1
+			var clip := &"strafe_left" if local.x < 0.0 else &"strafe_right"
+			assert_eq(_boss.animation_player.current_animation, clip, "cover detour")
+	assert_gt(steps, 12, "detour actually occurred")
