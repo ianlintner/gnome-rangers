@@ -33,6 +33,9 @@ var _cooldown: Dictionary = {}
 
 ## Releases last tick's taps. Returns nothing; call once per physics tick before anything else.
 func begin_tick() -> void:
+	# look_towards sets a correction for this tick, not a held button. Otherwise a
+	# stick deflection hidden by lock-on keeps steering the camera during travel.
+	centre_look()
 	for action: StringName in _tapped:
 		Input.action_release(action)
 	_tapped.clear()
