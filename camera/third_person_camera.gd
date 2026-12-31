@@ -30,6 +30,10 @@ var aiming: bool = false
 var shake_strength: float = 0.0
 
 var _target: Node3D = null
+var _melee_tilt: float = 0.0
+var _close: float = 0.0
+var _tall: float = 0.0
+var _contact: float = 0.0
 var _base_arm: float = 0.0
 var _base_fov: float = 65.0
 
@@ -65,6 +69,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_measure_pair()
 	if _target != null:
 		var goal: Vector3 = _target.global_position + Vector3.UP * _pivot_height()
 		global_position = global_position.lerp(goal, 1.0 - exp(-tuning.follow_smoothing * delta))
@@ -141,6 +146,51 @@ func _ease_aim_framing(delta: float) -> void:
 	_arm.spring_length = lerpf(_arm.spring_length, _desired_arm(), blend)
 	camera.h_offset = lerpf(camera.h_offset, _desired_h_offset(), blend)
 	camera.fov = lerpf(camera.fov, tuning.aim_fov if aiming else _base_fov, blend)
+	_ease_melee_framing(blend)
+
+
+## Use the actor's authored focus height, not a boss name, to allow for
+## overhead attacks. Never reframe a manual shot or an unselected opponent.
+func _measure_pair() -> void:
+	_close = 0.0
+	_tall = 0.0
+	_contact = 0.0
+	if not is_instance_valid(lock_target) or _target == null or aiming or is_mounted():
+		return
+	var delta := lock_target.global_position - _target.global_position
+	var distance := Vector2(delta.x, delta.z).length()
+	_close = 1.0 - smoothstep(1.65, 5.5, distance)
+	var marker := lock_target.get_node_or_null(^"LockOnTarget") as LockOnTarget
+	if marker != null:
+		var height := marker.get_lock_position().y - lock_target.global_position.y
+		# The overhead windup already starts several metres outside contact.
+		# Ease the extra headroom later than the close-quarters orbit.
+		var nearby := 1.0 - smoothstep(4.5, 9.0, distance)
+		_tall = smoothstep(1.6, 2.6, height) * nearby
+	# Small enemies can actually touch the ranger, well inside attack reach.
+	_contact = (1.0 - smoothstep(0.65, 1.9, distance)) * (1.0 - _tall)
+
+
+func _ease_melee_framing(blend: float) -> void:
+	# Rotate the *swept* arm, never the player's movement basis. A fixed
+	# camera offset can pass through walls and shifts both actors together.
+	var orbit := 0.0
+	var turn := 0.0
+	var tilt := 0.0
+	if _close > 0.0:
+		var offset := lock_target.global_position - _target.global_position
+		var distance := Vector2(offset.x, offset.z).length()
+		var view := get_viewport().get_visible_rect().size
+		var room := clampf(view.x / maxf(1.0, view.y), 0.35, 1.0)
+		orbit = deg_to_rad(tuning.melee_orbit_degrees) * _close * room * (1.0 + 0.22 * _contact)
+		tilt = deg_to_rad(tuning.melee_tilt_degrees) * _close * (1.0 - 0.5 * _tall)
+		# Look partway back across the orbit so each actor gets half the space.
+		var side := distance * sin(orbit)
+		var depth := _arm.spring_length + distance * cos(orbit) * cos(pitch - tilt)
+		turn = -0.5 * atan2(side, depth)
+	_arm.rotation.y = lerpf(_arm.rotation.y, orbit, blend)
+	_melee_tilt = lerpf(_melee_tilt, tilt, blend)
+	camera.rotation.y = lerpf(camera.rotation.y, turn, blend)
 
 
 ## True while the followed player is riding the cat (set from the mounting start to the
@@ -151,7 +201,8 @@ func is_mounted() -> bool:
 
 
 func _pivot_height() -> float:
-	return tuning.pivot_height + (tuning.mounted_pivot_lift if is_mounted() else 0.0)
+	var lift := tuning.mounted_pivot_lift if is_mounted() else tuning.tall_lock_lift * _tall
+	return tuning.pivot_height + lift
 
 
 func _desired_h_offset() -> float:
@@ -166,12 +217,16 @@ func _desired_arm() -> float:
 	var extra: float = tuning.lock_on_extra_arm if is_instance_valid(lock_target) else 0.0
 	if is_mounted():
 		extra = maxf(extra, tuning.mounted_extra_arm)
-	return _base_arm + extra
+	# Keep contact large, but leave room for both silhouettes when the player
+	# chooses a narrow lens. Move the swept arm rather than overriding FOV.
+	var lens := 1.0 - smoothstep(50.0, 70.0, _base_fov)
+	var push_in := (0.4 * _close + 1.05 * _contact) * (1.0 - lens)
+	return _base_arm + extra - push_in + _tall * (1.1 + lens * 1.5)
 
 
 func _apply_rotation() -> void:
 	rotation.y = yaw
-	_arm.rotation.x = pitch
+	_arm.rotation.x = pitch - _melee_tilt
 
 
 ## Update the idle framing even while paused, without changing aim or orientation.
