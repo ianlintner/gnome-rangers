@@ -1,5 +1,5 @@
 extends GutTest
-## Inset ears, curled tail, fitted saddle and rendered fur/eye markings on the cat mount.
+## Fitted ear tufts, curled tail, fitted saddle and rendered fur/eye markings on the cat mount.
 
 var _cat: CatMount
 
@@ -123,3 +123,70 @@ func test_saddle_pad_sits_above_the_spine_at_the_riding_socket() -> void:
 	assert_gt(socket.y, parent_rest.y, "socket sits above its parent spine joint")
 	assert_lt(socket.z, parent_rest.z + 0.2, "socket sits behind the parent joint")
 	assert_lt(blanket.global_transform.origin.distance_to(pad.global_transform.origin), 0.3)
+
+
+# Locate the actual fur tips in bind space, not a vertex number that changes
+# when the importer reorders the atlas seams.
+func _tip_index(vertices: PackedVector3Array, landmark: Vector3) -> int:
+	var best := -1
+	var distance := 0.002 * 0.002
+	for i: int in vertices.size():
+		var d := landmark.distance_squared_to(vertices[i])
+		if d < distance:
+			distance = d
+			best = i
+	return best
+
+
+func _skinned_tip(skin: Skin, arrays: Array, index: int) -> Vector3:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var sk := _skeleton()
+	var point := Vector3.ZERO
+	var stride := floori(float(joints.size()) / vertices.size())
+	for j: int in stride:
+		var entry := index * stride + j
+		var bind := joints[entry]
+		var bone := sk.find_bone(skin.get_bind_name(bind))
+		var pose := sk.get_bone_global_pose(bone) * skin.get_bind_pose(bind)
+		point += (pose * vertices[index]) * weights[entry]
+	return sk.to_global(point)
+
+
+func test_ear_accents_extend_the_existing_pair_even_when_the_shoulders_move() -> void:
+	var mesh := _cat.model.find_child("Cat", true, false) as MeshInstance3D
+	assert_not_null(mesh)
+	if mesh == null:
+		return
+	var arrays := mesh.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var tips := [
+		_tip_index(vertices, Vector3(-0.024885, 1.142256, 0.659128)),
+		_tip_index(vertices, Vector3(0.22472, 1.14144, 0.530664)),
+	]
+	assert_false(tips.has(-1), "both original ear tips are present")
+	if tips.has(-1):
+		return
+	var ears := _ears()
+	var anim := _cat.model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_cat.animator.tree.active = false
+	for clip: String in ["idle", "walk", "gallop", "pounce", "hit", "flee"]:
+		anim.play(clip)
+		anim.pause()
+		var error := 0.0
+		var rise := -INF
+		var shortest := INF
+		for frame: int in 9:
+			anim.seek(anim.current_animation_length * frame / 8.0, true)
+			await get_tree().physics_frame
+			for i: int in 2:
+				var ear := ears[i] as MeshInstance3D
+				var tip := ear.to_local(_skinned_tip(mesh.skin, arrays, tips[i]))
+				error = maxf(error, Vector2(tip.x, tip.z).length())
+				var extension := ear.get_aabb().end.y - tip.y
+				rise = maxf(rise, extension)
+				shortest = minf(shortest, extension)
+		assert_lt(error, 0.003, clip + ": extend the natural ear rather than drawing a second one")
+		assert_gt(shortest, 0.014, clip + ": tips stay visible")
+		assert_lt(rise, 0.025, clip + ": no long spikes")
