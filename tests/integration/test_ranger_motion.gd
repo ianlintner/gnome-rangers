@@ -233,3 +233,64 @@ func test_losing_the_mount_mid_climb_clears_visual_translation() -> void:
 	assert_null(_player.mount)
 	assert_eq(skin.position, rest)
 	assert_eq(_player.state_machine.current_state_name, &"KnockedOff")
+
+
+func test_dismount_eases_both_boots_from_a_still_saddle() -> void:
+	await _dismount_boot_steps(&"Mounted")
+
+
+func test_dismount_eases_both_boots_from_a_gallop() -> void:
+	await _dismount_boot_steps(&"MountedSprint")
+
+
+func test_dismount_eases_both_boots_from_mounted_archery() -> void:
+	await _dismount_boot_steps(&"MountedAim")
+
+
+func _boots_relative_to_hips() -> Array[Vector3]:
+	var hip := _joint(&"Hips")
+	return [_joint(&"LeftFoot") - hip, _joint(&"RightFoot") - hip]
+
+
+func _dismount_boot_steps(from: StringName) -> void:
+	var mount := MountWorld.make_cat(Vector3(1.2, 0.0, 0.0))
+	add_child_autofree(mount)
+	await wait_physics_frames(4)
+	var rest := _boots_relative_to_hips()
+	await _saddle_steps()
+	if from == &"MountedSprint":
+		Input.action_press(&"move_forward")
+		Input.action_press(&"sprint")
+	if from == &"MountedAim":
+		Input.action_press(&"aim")
+	await wait_physics_frames(10)
+	assert_eq(_player.state_machine.current_state_name, from)
+	var seated := _boots_relative_to_hips()
+	var previous := seated
+	var peak := Vector2.ZERO
+	var descent := 0
+	var start := _pelvis()
+	Input.action_press(&"interact")
+	for tick: int in 24:
+		await get_tree().physics_frame
+		if tick == 2:
+			Input.action_release(&"interact")
+			Input.action_release(&"sprint")
+			Input.action_release(&"move_forward")
+			Input.action_release(&"aim")
+		if _player.state_machine.current_state_name == &"Dismounting":
+			descent += 1
+		var now := _boots_relative_to_hips()
+		if from == &"Mounted" and descent in [1, 2]:
+			assert_lt(_pelvis().distance_to(start), 0.05, "hips still at saddle on handoff")
+		for foot: int in 2:
+			peak[foot] = maxf(peak[foot], previous[foot].distance_to(now[foot]))
+		previous = now
+	print("dismount ", from, " peak boot steps (m) ", peak, " frames ", descent)
+	assert_gt(descent, 8, "observed the descent, not a refused exit")
+	assert_null(_player.mount)
+	assert_eq(_player.state_machine.current_state_name, &"Idle")
+	for foot: int in 2:
+		assert_gt(seated[foot].distance_to(rest[foot]), 0.15, "began with folded legs")
+		assert_lt(peak[foot], 0.055, "boot unfolds with the rider, not in one tick")
+		assert_lt(previous[foot].distance_to(rest[foot]), 0.04, "boot returns to standing")

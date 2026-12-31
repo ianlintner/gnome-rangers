@@ -50,6 +50,8 @@ var _visual_rest: Vector3
 var _gear: RangerGear
 var _library: AnimationLibrary
 var _motion: RangerMotion
+var _has_seat := false
+var _seat_shift := Vector3.ZERO
 var _releasing := false
 var _stow_after_shot: StringName = &""
 
@@ -84,7 +86,12 @@ func setup(
 		_motion.install(player, stats, moves, bow)
 		_library = player.get_animation_library(&"ranger")
 	var root := AnimationNodeStateMachine.new()
-	root.add_node(LOCOMOTION, _build_locomotion(player, stats))
+	_has_seat = seated != &""
+	var movement: AnimationRootNode = _build_locomotion(player, stats)
+	if _has_seat:
+		# On landing, the hips are standing but the legs are still unfolding.
+		movement = _build_seated(player, movement, &"rider/step_down")
+	root.add_node(LOCOMOTION, movement)
 	_nodes[LOCOMOTION] = true
 	for node_name: StringName in NODE_CLIPS:
 		if player.has_animation(NODE_CLIPS[node_name]):
@@ -92,7 +99,7 @@ func setup(
 	if player.has_animation(&"ranger/bow_draw"):
 		_add_node(root, &"Archery", _bow_overlay(player, _build_locomotion(player, stats, true)))
 		if seated != &"":
-			var ride := _build_seated(player, &"idle", seated)
+			var ride := _build_seated(player, _clip(&"idle"), seated)
 			_add_node(root, &"MountedArchery", _bow_overlay(player, ride))
 	if player.has_animation(&"ranger/backstep"):
 		_add_node(root, &"Backstep", _clip(&"backstep"))
@@ -108,7 +115,7 @@ func setup(
 	for node_name: StringName in SEATED_NODES:
 		var base: StringName = SEATED_NODES[node_name]
 		if seated != &"" and player.has_animation(base):
-			_add_node(root, node_name, _build_seated(player, base, seated))
+			_add_node(root, node_name, _build_seated(player, _clip(base), seated))
 	tree = AnimationTree.new()
 	tree.name = "AnimationTree"
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
@@ -131,11 +138,18 @@ func setup(
 
 ## A change in collision ownership must not pop the rider in or out of the saddle.
 ## Only move the skinned model; its parent keeps the mount socket and hitbox contract.
-func pose_rider(seated: float = 1.0, offset: Vector3 = Vector3.ZERO) -> void:
+func pose_rider(
+	seated: float = 1.0, offset: Vector3 = Vector3.ZERO, stepping_down: bool = false
+) -> void:
 	if _visual != null:
 		_visual.position = _visual_rest + offset
+		# Entry still shows Ride. Offset the hips from the first grounded sample.
+		if stepping_down and seated < 1.0:
+			_visual.position += _seat_shift * seated
 	if tree != null and _nodes.has(RIDE):
 		tree.set("parameters/Ride/blend/blend_amount", seated)
+	if tree != null and _has_seat:
+		tree.set("parameters/Locomotion/blend/blend_amount", seated if stepping_down else 0.0)
 
 
 ## Feeds the body-local horizontal velocity (x right, z back) to the locomotion blend.
@@ -143,7 +157,8 @@ func set_velocity(local: Vector3) -> void:
 	if tree != null:
 		# BlendSpace2D axes: x = strafe right, y = forward speed, both as a fraction of sprint.
 		var speed := Vector2(local.x, -local.z) / _top_speed
-		tree.set("parameters/Locomotion/blend_position", speed)
+		var path := "Locomotion/base" if _has_seat else "Locomotion"
+		tree.set("parameters/%s/blend_position" % path, speed)
 		if _nodes.has(&"Archery"):
 			tree.set("parameters/Archery/base/blend_position", speed)
 
@@ -305,13 +320,13 @@ func _bow_overlay(player: AnimationPlayer, base: AnimationRootNode) -> Animation
 
 
 func _build_seated(
-	player: AnimationPlayer, base: StringName, seated: StringName
+	player: AnimationPlayer, base: AnimationRootNode, seated: StringName
 ) -> AnimationNodeBlendTree:
 	var lower: Array[NodePath] = []
 	var clip := player.get_animation(seated)
 	for track: int in clip.get_track_count():
 		lower.append(clip.track_get_path(track))
-	return _overlay(_clip(base), _clip(seated), lower)
+	return _overlay(base, _clip(seated), lower)
 
 
 func _overlay(
@@ -356,6 +371,10 @@ func _add_seated_clip(player: AnimationPlayer) -> StringName:
 		clip.track_set_path(track, NodePath(prefix + bone))
 	var library := AnimationLibrary.new()
 	library.add_animation(SeatedPose.CLIP, clip)
+	var shift := SeatedPose.add_step_down(library, player) * skeleton.motion_scale
+	var model := root.get_parent() as Node3D
+	if model != null and skeleton.is_inside_tree():
+		_seat_shift = model.global_basis.inverse() * (skeleton.global_basis * shift)
 	if not player.has_animation_library(SEATED_LIBRARY):
 		player.add_animation_library(SEATED_LIBRARY, library)
 	return StringName("%s/%s" % [SEATED_LIBRARY, SeatedPose.CLIP])

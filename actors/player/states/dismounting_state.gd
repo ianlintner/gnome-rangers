@@ -19,7 +19,7 @@ func enter(_previous_state_name: StringName = &"") -> void:
 		var seat := player.model.global_position
 		cat.detach_rider(false)
 		_from_seat = player.model.to_local(seat)
-		player.animator.pose_rider(1.0, _from_seat)
+		player.animator.pose_rider(1.0, _from_seat, true)
 
 
 func exit() -> void:
@@ -36,6 +36,6 @@ func physics_update(delta: float) -> void:
 	var progress := clampf(_elapsed / maxf(0.01, _duration), 0.0, 1.0)
 	var step := smoothstep(0.0, 1.0, progress)
 	var lift := Vector3.UP * sin(PI * step) * 0.24
-	player.animator.pose_rider(1.0 - step, (1.0 - step) * _from_seat + lift)
+	player.animator.pose_rider(1.0 - step, (1.0 - step) * _from_seat + lift, true)
 	if _elapsed >= _duration:
 		state_machine.transition_to(&"Idle")
