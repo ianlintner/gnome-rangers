@@ -103,3 +103,64 @@ func test_left_roll_against_root_arch_preserves_both_silhouettes() -> void:
 	assert_gt(facing.dot(-_rig.get_flat_basis().z), 0.999, "unchanged lock heading")
 	assert_gt(_project(_enemy, 4.3).y, 0.12, "raised fists below HUD")
 	assert_lt(_project(_ranger, 0.0).y, 0.87, "feet clear of prompt")
+
+
+func test_aim_shoulder_cannot_peek_inside_a_wall_beside_the_spring() -> void:
+	# The arm itself remains clear; the rendered eye is another 0.6 m to its right.
+	var wall := PlayerWorld.make_box(Vector3(0.30, 5, 5), Vector3(0.62, 2, 2.8))
+	_view.add_child(wall)
+	_rig.pitch = 0.0
+	_rig.set_aim_mode(true)
+	await wait_physics_frames(45)
+	var eye := _eye.get_camera_transform().origin
+	assert_lt(eye.x, 0.46, "camera stays on the near side even with an open spring")
+	assert_gt(eye.x, 0.05, "preserve as much of the shoulder as clears")
+	assert_almost_eq(_arm.get_hit_length(), _rig.tuning.aim_arm_length, 0.02)
+	assert_almost_eq(_eye.fov, _rig.tuning.aim_fov, 0.02)
+	assert_gt(_eye.project_ray_normal(Vector2(_view.size) * 0.5).dot(Vector3.FORWARD), 0.999)
+	wall.position.x = 2.0
+	await wait_physics_frames(2)
+	assert_lt(_eye.h_offset, _rig.tuning.aim_shoulder_offset - 0.05, "ease out of cover")
+	await wait_physics_frames(40)
+	assert_almost_eq(_eye.h_offset, _rig.tuning.aim_shoulder_offset, 0.01)
+
+
+func test_aim_and_release_by_outer_roots_keeps_lens_in_open_space() -> void:
+	# Reproduce the shoulder and wall at the west side of the Act 1 fight.
+	var level := HOLLOW.instantiate()
+	var frame := level.get_node("Props/ArenaFrame")
+	frame.get_parent().remove_child(frame)
+	level.free()
+	_view.add_child(frame)
+	var marker := LockOnTarget.new()
+	marker.name = "LockOnTarget"
+	marker.position.y = 2.6
+	_enemy.add_child(marker)
+	_ranger.position = Vector3(-12.97, 0.0, -302.69)
+	_enemy.position = Vector3(-8.29, 0.0, -299.05)
+	_rig.set_target(_ranger)
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(65)
+	var ball := SphereShape3D.new()
+	ball.radius = 0.11
+	var lens := PhysicsShapeQueryParameters3D.new()
+	lens.shape = ball
+	lens.collision_mask = 1
+	var space := _eye.get_world_3d().direct_space_state
+	var intrusions := 0
+	var blocked := 0
+	for tick: int in range(85):
+		var aim := tick % 16 < 8
+		_rig.set_aim_mode(aim)
+		if aim:
+			_rig.yaw = -2.2
+			_rig.pitch = -0.12
+		_ranger.position.x = -13.04 + 0.003 * tick
+		await get_tree().physics_frame
+		lens.transform = _eye.get_camera_transform()
+		if not space.intersect_shape(lens, 1).is_empty():
+			intrusions += 1
+		if _blocked(_ranger.position + Vector3.UP):
+			blocked += 1
+	assert_eq(intrusions, 0, "lens entered the arena frame")
+	assert_eq(blocked, 0, "arch between the ranger and camera")

@@ -37,6 +37,7 @@ var _tall: float = 0.0
 var _contact: float = 0.0
 var _base_arm: float = 0.0
 var _base_fov: float = 65.0
+var _lens := SphereShape3D.new()
 
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
 @onready var _arm: SpringArm3D = $SpringArm3D
@@ -49,6 +50,7 @@ func _ready() -> void:
 	_base_arm = tuning.arm_length
 	_arm.spring_length = _base_arm
 	_arm.margin = tuning.collision_margin
+	_lens.radius = 0.16
 	pitch = deg_to_rad(tuning.default_pitch_degrees)
 	if not target_path.is_empty():
 		set_target(get_node_or_null(target_path) as Node3D)
@@ -82,6 +84,7 @@ func _physics_process(delta: float) -> void:
 		look(-stick.x * speed, -stick.y * speed)
 	_ease_aim_framing(delta)
 	_apply_rotation()
+	_guard_shoulder()
 	decay_shake(delta)
 
 
@@ -151,6 +154,34 @@ func _ease_aim_framing(delta: float) -> void:
 	camera.h_offset = lerpf(camera.h_offset, _desired_h_offset(), blend)
 	camera.fov = lerpf(camera.fov, tuning.aim_fov if aiming else _base_fov, blend)
 	_ease_melee_framing(blend)
+
+
+## SpringArm3D sweeps its centre line, but bow and saddle framing translate
+## the rendered eye sideways. Limit that translation in world space, including
+## the blend out of aim. Keep lens direction, reticle and control yaw intact.
+func _guard_shoulder() -> void:
+	if absf(camera.h_offset) < 0.001:
+		return
+	var space := get_world_3d().direct_space_state
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape = _arm.shape
+	probe.collision_mask = _arm.collision_mask
+	probe.transform = Transform3D(Basis.IDENTITY, global_position)
+	var back := _arm.global_basis.z
+	probe.motion = back * _arm.spring_length
+	var sweep := space.cast_motion(probe)
+	var distance := _arm.spring_length
+	if not sweep.is_empty() and sweep[0] < 1.0:
+		distance *= sweep[0]
+	# A shaped arm already stops at the safe fraction, with no additional
+	# subtraction for margin. Start the second cast strictly inside its ball:
+	# physics ignores contacts already overlapping the start of a sweep.
+	probe.shape = _lens
+	probe.transform = Transform3D(Basis.IDENTITY, global_position + back * distance)
+	probe.motion = camera.global_basis.x * camera.h_offset
+	var room := space.cast_motion(probe)
+	if not room.is_empty():
+		camera.h_offset *= room[0]
 
 
 ## Use the actor's authored focus height, not a boss name, to allow for
