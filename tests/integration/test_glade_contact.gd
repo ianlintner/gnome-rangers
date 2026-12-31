@@ -57,7 +57,15 @@ func test_approach_spear_on_foot() -> void:
 
 
 func test_motion_is_blocked_in_both_directions_not_after_defeat() -> void:
-	await _spawn(CLUB)
+	await _collision_lifecycle(CLUB)
+
+
+func test_spear_collision_lifecycle() -> void:
+	await _collision_lifecycle(SPEAR)
+
+
+func _collision_lifecycle(scene: PackedScene) -> void:
+	await _spawn(scene)
 	var toward_player := Vector3.BACK * 2.0
 	assert_true(_enemy.test_move(_enemy.global_transform, toward_player), "chase stops too")
 	assert_true(_ranger.test_move(_ranger.global_transform, -toward_player), "live enemy")
@@ -75,7 +83,15 @@ func test_motion_is_blocked_in_both_directions_not_after_defeat() -> void:
 
 
 func test_light_strike_still_hits_from_body_contact() -> void:
-	await _spawn(SPEAR)
+	await _strike_at_contact(SPEAR)
+
+
+func test_club_strike_at_contact() -> void:
+	await _strike_at_contact(CLUB)
+
+
+func _strike_at_contact(scene: PackedScene) -> void:
+	await _spawn(scene)
 	_ranger.position.z = _enemy.position.z + SPACE + 0.01
 	var before := _enemy.health.current
 	Input.action_press(&"attack_light")
@@ -86,7 +102,15 @@ func test_light_strike_still_hits_from_body_contact() -> void:
 
 
 func test_diagonal_escape_then_dodge_is_not_pinned() -> void:
-	await _spawn(SPEAR)
+	await _side_roll(SPEAR)
+
+
+func test_club_side_roll() -> void:
+	await _side_roll(CLUB)
+
+
+func _side_roll(scene: PackedScene) -> void:
+	await _spawn(scene)
 	_ranger.position.z = _enemy.position.z + SPACE + 0.005
 	Input.action_press(&"move_left")
 	Input.action_press(&"move_forward")
@@ -111,3 +135,49 @@ func test_enemy_layer_alone_is_not_a_new_wall() -> void:
 	dummy.collision_layer = 1
 	await wait_physics_frames(2)
 	assert_true(_ranger.test_move(_ranger.global_transform, Vector3.FORWARD * 2.0))
+
+
+## Exercise the real selector, body sweep and camera together. A test that only
+## teleports two faceless actors into a locked pose cannot catch a missed input,
+## a crossed target, or the inverse: easy contact that obscures the enemy.
+func _attack_under_lock(scene: PackedScene, action: StringName) -> void:
+	var rig := _ranger.camera
+	rig.set_target(_ranger)
+	await _spawn(scene)
+	Input.action_press(&"lock_on")
+	await wait_physics_frames(2)
+	Input.action_release(&"lock_on")
+	assert_eq(_ranger.lock_selector.current_target, _enemy)
+	Input.action_press(&"move_forward")
+	await wait_physics_frames(56)
+	Input.action_release(&"move_forward")
+	assert_eq(rig.lock_target, _enemy, "held forward must not lose the selected target")
+	assert_almost_eq(_ranger.position.z - _enemy.position.z, SPACE, 0.02)
+	var eye := rig.camera
+	var a := eye.unproject_position(_ranger.global_position + Vector3.UP)
+	var b := eye.unproject_position(_enemy.global_position + Vector3.UP)
+	var view := eye.get_viewport().get_visible_rect()
+	assert_true(view.has_point(a) and view.has_point(b), "both bodies stay in frame")
+	assert_gt((b.x - a.x) / view.size.y, 0.10, "leave room to see the opponent")
+	var before := _enemy.health.current
+	Input.action_press(action)
+	await wait_physics_frames(8)
+	Input.action_release(action)
+	await wait_physics_frames(32)
+	assert_lt(_enemy.health.current, before, "contact still allows a hit under lock")
+
+
+func test_locked_club_light() -> void:
+	await _attack_under_lock(CLUB, &"attack_light")
+
+
+func test_locked_spear_light() -> void:
+	await _attack_under_lock(SPEAR, &"attack_light")
+
+
+func test_locked_club_heavy() -> void:
+	await _attack_under_lock(CLUB, &"attack_heavy")
+
+
+func test_locked_spear_heavy() -> void:
+	await _attack_under_lock(SPEAR, &"attack_heavy")
