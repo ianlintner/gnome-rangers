@@ -111,7 +111,7 @@ func test_prompts_show_live_keyboard_and_pad_bindings() -> void:
 	assert_eq(panel.displayed_text(), "[E] / [A]  " + PromptPanel.MOUNT)
 	EventBus.mount_prompt_changed.emit(false, false)
 	EventBus.lock_candidate_changed.emit(true)
-	assert_eq(panel.displayed_text(), "[MMB] / [RB]  " + PromptPanel.LOCK)
+	assert_eq(panel.displayed_text(), "[F / MMB] / [RB]  " + PromptPanel.LOCK)
 
 
 func test_rest_prompt_names_the_interact_binding() -> void:

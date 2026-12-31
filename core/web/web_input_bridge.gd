@@ -23,6 +23,7 @@ var _lock_callback: Variant = null
 var _telemetry: Variant = null
 ## Whether the page last reported the lock as held: only a held lock can be lost.
 var _lock_held: bool = false
+var _density_delay: float = 0.0
 
 
 func _init() -> void:
@@ -34,13 +35,32 @@ func _ready() -> void:
 	_flow.state_changed.connect(_on_state_changed)
 	if OS.has_feature("web"):
 		window = JavaScriptBridge.get_interface("window")
+		_sync_density()
 		_lock_callback = JavaScriptBridge.create_callback(_on_pointer_lock_js)
 		window.__grOnPointerLockChange = _lock_callback
 		_on_state_changed(_flow.state_name())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if window != null:
+		_density_delay -= delta
+		if _density_delay <= 0.0:
+			_sync_density()
 	publish()
+
+
+## Godot draws into the full Retina backing buffer. Use CSS units for the UI,
+## not backing pixels (16 px would otherwise be 8 px on a 2x display). A tab
+## can change screens or browser zoom without changing its logical bounds.
+func _sync_density() -> void:
+	_density_delay = 0.25
+	var ratio: Variant = window.devicePixelRatio
+	if not (ratio is float or ratio is int) or not is_finite(float(ratio)) or ratio <= 0:
+		return
+	var density := float(ratio)
+	var root := get_window()
+	if not is_equal_approx(root.content_scale_factor, density):
+		root.content_scale_factor = density
 
 
 ## Losing the lock mid-run pauses. Every screen that releases it on purpose has already left

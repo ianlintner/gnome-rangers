@@ -214,9 +214,9 @@ func test_mouse_look_and_aim_fire_are_distinct_from_light_attack() -> void:
 		if (group["actions"] as Array).has(&"aim"):
 			aim_fire = group
 	assert_string_contains(ControlsCard.glyphs_for_group(look, false), "MOUSE")
-	assert_eq(ControlsCard.glyphs_for_group(aim_fire, false), "Q + LMB")
+	assert_eq(ControlsCard.glyphs_for_group(aim_fire, false), "Q + J / LMB")
 	assert_eq(ControlsCard.glyphs_for_group(aim_fire, true), "LT + RT")
-	assert_eq(ControlsCard.glyphs_for_actions([&"attack_light"], false), "LMB")
+	assert_eq(ControlsCard.glyphs_for_actions([&"attack_light"], false), "J / LMB")
 
 
 func test_changed_binding_propagates_to_rows_and_hint() -> void:

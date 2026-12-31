@@ -26,6 +26,10 @@ func menu_actions() -> Array:
 func _ready() -> void:
 	settings.load()
 	super._ready()
+
+
+func _fit_stack() -> void:
+	super._fit_stack()
 	_refresh_labels()
 
 
@@ -100,3 +104,8 @@ func _refresh_labels() -> void:
 	if RootfallHollow.is_web_tier_default():
 		graphics = "Web"
 	buttons()[7].text = "Graphics: %s" % graphics
+	# Keep the complete name and value on a narrow split grid. Both the
+	# keyboard route and assistive tools need the option, not just its value.
+	var wrap := _list.columns == 2 and get_viewport_rect().size.x < 480
+	for button: Button in buttons():
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD if wrap else TextServer.AUTOWRAP_OFF
