@@ -90,6 +90,7 @@ func _fight(scene: PackedScene) -> void:
 		var active := false
 		var reaches := false
 		var grip_error := 0.0
+		var hand_in_box := false
 		for frame in range(180):
 			await wait_physics_frames(1)
 			if mob.runner.phase == AttackRunner.Phase.ACTIVE:
@@ -108,12 +109,24 @@ func _fight(scene: PackedScene) -> void:
 						reach = -tip.z
 				var near_edge: float = -move.attack.hit_offset.z - move.attack.hit_size.z * 0.5
 				reaches = reaches or reach >= near_edge
+				if scene != SPEAR:
+					# Full 3D containment, not depth alone: a fist beside or above
+					# the volume must not count as a hit.
+					var box := AABB(
+						move.attack.hit_offset - move.attack.hit_size * 0.5, move.attack.hit_size
+					)
+					hand_in_box = hand_in_box or box.has_point(hand)
 			if mob.runner.phase == AttackRunner.Phase.IDLE:
 				break
 		assert_true(active, "%s reached its damage window" % move.id)
 		assert_gt(motion, 0.11, "%s visibly moves the weapon arm during contact" % move.id)
 		assert_true(reaches, "%s reaches its damage volume while active" % move.id)
-		assert_lt(grip_error, 0.05, "hand remains on the spear during contact")
+		if scene == SPEAR:
+			assert_lt(grip_error, 0.05, "hand remains on the spear during contact")
+		else:
+			assert_true(
+				hand_in_box, "%s fist enters the full 3D damage volume while active" % move.id
+			)
 		await wait_physics_frames(12)
 	var alive := _point(mob, skin, "Head").y
 	var info := DamageInfo.new()

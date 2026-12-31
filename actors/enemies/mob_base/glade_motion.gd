@@ -39,6 +39,13 @@ var _hand: int
 var _fingers: int
 var _left_toe: int
 var _right_toe: int
+var _left: GladeFoot
+var _right: GladeFoot
+var _sidestepping := false
+var _lateral := 0.0
+var _brace := Vector3.INF
+var _rear := Vector3.INF
+var _guard := 0.0
 
 @onready var _mob := get_parent() as MobBase
 @onready var _shaft := get_node_or_null("Shaft") as MeshInstance3D
@@ -62,6 +69,8 @@ func _ready() -> void:
 	_right_toe = _skin.find_bone("RightToes")
 	_sample(&"idle", 0.0, 0.0)
 	_place_skin()
+	_left = GladeFoot.new(_skin, _left_toe, -1.0)
+	_right = GladeFoot.new(_skin, _right_toe, 1.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -69,6 +78,17 @@ func _physics_process(delta: float) -> void:
 		return
 	_forward_step = 0.0
 	_drive = 0.0
+	var was_stepping := _sidestepping
+	_sidestepping = false
+	var attacking := not _mob.defeated and not _mob.poise.staggered and _mob.runner.is_busy()
+	if attacking and _brace == Vector3.INF:
+		# A sidestep may end on either boot. Keep the supporting boot in
+		# place and let the raised one finish its descent during windup.
+		_brace = to_global(_point(_left_toe))
+		if was_stepping:
+			_rear = to_global(_point(_right_toe))
+	elif not attacking and _rear == Vector3.INF:
+		_brace = Vector3.INF
 	if _mob.defeated:
 		# This take is a get-up: upright at the end, prone at frame zero.
 		if _shaft and _fall == 0.0:
@@ -83,21 +103,34 @@ func _physics_process(delta: float) -> void:
 			_strike(_mob.runner, delta)
 		else:
 			_travel(delta)
-	_place_skin()
+	if not _sidestepping and was_stepping:
+		_left.reset()
+		_right.reset()
+	var planted := attacking and _rear != Vector3.INF
+	_guard = move_toward(_guard, 1.0 if _sidestepping or planted else 0.0, delta / 0.1)
+	if _sidestepping or is_zero_approx(_guard):
+		_rear = Vector3.INF
+		if not attacking:
+			_brace = Vector3.INF
+	_place_skin(delta)
 
 
 func _travel(delta: float) -> void:
-	var speed := Vector2(_mob.velocity.x, _mob.velocity.z).length()
-	if speed > 0.08:
-		# In the imported run, a planted toe moves back about seven rig units
-		# per cycle relative to the hips. Match that speed to the capsule.
-		var stride_length := _rig.scale.x * 7.0
-		_stride = fposmod(_stride + speed * delta / stride_length, 1.0)
-		_sample(&"run", _run_phase(_stride), delta)
-	else:
-		# Use the breathing part of idle, not the full look-behind flourish.
+	# Physics has resolved walls and the player at priority 0. Use actual
+	# displacement in the actor frame, not velocity requested by the AI.
+	var step := _mob.global_basis.inverse() * _mob.get_position_delta()
+	var distance := Vector2(step.x, step.z).length()
+	if distance < 0.08 * delta:
 		_breath = fposmod(_breath + delta * 1.55, TAU)
 		_sample(&"idle", 0.18 - 0.18 * cos(_breath), delta)
+	elif absf(step.x) > absf(step.z):
+		_sidestepping = true
+		_lateral = fposmod(_lateral + step.x / (_rig.scale.x * 1.52), 1.0)
+		_sample(&"idle", 0.11 + 0.08 * cos(TAU * _lateral), delta)
+	else:
+		# One cycle of the imported run covers seven unscaled rig units.
+		_stride = fposmod(_stride - signf(step.z) * distance / (_rig.scale.x * 7.0), 1.0)
+		_sample(&"run", _run_phase(_stride), delta)
 
 
 func _run_phase(distance: float) -> float:
@@ -174,11 +207,25 @@ func _point(bone: int) -> Vector3:
 	return to_local(_skin.to_global(_skin.get_bone_global_pose(bone).origin))
 
 
-func _place_skin() -> void:
+func _place_skin(delta := 0.0) -> void:
 	# Keep root travel inside the capsule. Honor the airborne part of a stride.
 	var center := _point(_hips) - _rig.position
 	var floor_y := minf(_point(_left_toe).y, _point(_right_toe).y) - _rig.position.y
 	_rig.position = Vector3(-center.x, 0.024 - minf(floor_y, 0.075), -center.z - _forward_step)
+	if _guard > 0.0:
+		var size := _rig.scale.x
+		_rig.position.y -= _guard * size * (0.35 + 0.04 * cos(TAU * _lateral * 2.0))
+		if _rear != Vector3.INF:
+			var ground := global_position.y + 0.024
+			_brace.y = move_toward(_brace.y, ground, delta * 1.8)
+			_rear.y = move_toward(_rear.y, ground, delta * 1.8)
+			_left.brace(_brace, _guard)
+			_right.brace(_rear, _guard)
+		else:
+			_left.step(_mob, _lateral, size, _guard)
+			_right.step(_mob, _lateral, size, _guard)
+	elif _brace != Vector3.INF:
+		_left.brace(_brace)
 	if _shaft:
 		_carry_spear()
 
