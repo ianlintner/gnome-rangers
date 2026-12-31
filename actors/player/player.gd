@@ -19,7 +19,8 @@ const ANIM_NODES: Dictionary = {
 	&"MountedAim": &"Ride",
 	&"Dismounting": &"Ride",
 	&"KnockedOff": &"KnockedOff",
-	&"Aim": &"BowAim",
+	&"Aim": &"BowDraw",
+	&"AttackHeavy": &"HeavyCharge",
 	&"Stagger": &"HitReact",
 	&"Dead": &"Death",
 }
@@ -83,7 +84,8 @@ func _ready() -> void:
 	hurtbox.damaged.connect(_on_damaged)
 	melee.animation_requested.connect(_on_attack_animation)
 	bow.draw_changed.connect(_on_draw_changed)
-	animator.setup(model, stats)
+	bow.fired.connect(_on_bow_fired)
+	animator.setup(model, stats, moveset, bow.data)
 	state_machine.state_changed.connect(_on_state_changed)
 	state_machine.transition_to(&"Idle")
 	EventBus.player_respawned.connect(revive)
@@ -310,18 +312,30 @@ func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
 	# A poise break or a throw can interrupt without costing any health.
 	if to_name in [&"Stagger", &"KnockedOff", &"Dead"]:
 		flask.cancel_sip()
-	if to_name == &"AttackLight" or to_name == &"AttackHeavy":
+	if to_name == &"AttackLight":
 		return  # the attack runner requests the attack clip itself
 	# Dismounting.enter() can release us or be refused by a moving blocker.
 	# Only keep the seated pose while attached, never at floor height.
 	if to_name == &"Dismounting" and mount == null:
 		animator.play_for_state(PlayerAnimator.LOCOMOTION)
 		return
-	animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))
+	if to_name in [&"Aim", &"MountedAim"]:
+		# begin_draw() runs on entry and emits only on success. A refused draw
+		# waits at the nock pose; the eventual signal starts the real draw.
+		if not bow.drawing:
+			animator.play_bow(&"BowAim", to_name == &"MountedAim")
+		return
+	if to_name == &"Dodge" and get_move_direction().is_zero_approx():
+		animator.play_for_state(&"Backstep")
+	else:
+		# Let a fired shot settle through a brief aim-button release, but
+		# never defer an interrupt, dismount or other action.
+		var finish_shot := to_name in [&"Idle", &"Move", &"Mounted"]
+		animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION), finish_shot)
 
 
 func _on_attack_animation(animation_name: StringName) -> void:
-	animator.play_clip(animation_name)
+	animator.play_clip(animation_name, melee.charge_ratio)
 
 
 func _on_stamina_changed(current: float, maximum: float) -> void:
@@ -344,4 +358,13 @@ func _on_damaged(info: DamageInfo) -> void:
 
 
 func _on_draw_changed(ratio: float) -> void:
+	var state := state_machine.current_state_name
+	if ratio == 0.0 and state in [&"Aim", &"MountedAim"]:
+		animator.play_bow(&"BowDraw", state == &"MountedAim")
 	EventBus.bow_draw_changed.emit(ratio)
+
+
+func _on_bow_fired(_arrow: Arrow, ratio: float) -> void:
+	var state := state_machine.current_state_name
+	if state in [&"Aim", &"MountedAim"]:
+		animator.play_bow(&"BowRelease", state == &"MountedAim", ratio)

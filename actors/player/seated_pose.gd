@@ -57,3 +57,25 @@ static func _key_rotation(clip: Animation, path: String, rotation: Quaternion) -
 	var track: int = clip.add_track(Animation.TYPE_ROTATION_3D)
 	clip.track_set_path(track, NodePath(path))
 	clip.track_insert_key(track, 0.0, rotation)
+
+
+## Reuse the seated rotations while stepping down, but start from the standing
+## hips track. The departing mesh owns the missing translation, not the rig
+## or the newly grounded collision body. Return that offset in skeleton space.
+static func add_step_down(library: AnimationLibrary, player: AnimationPlayer) -> Vector3:
+	var step := library.get_animation(CLIP).duplicate() as Animation
+	library.add_animation(&"step_down", step)
+	if not player.has_animation(&"idle"):
+		return Vector3.ZERO
+	var idle := player.get_animation(&"idle")
+	for track: int in step.get_track_count():
+		if step.track_get_type(track) != Animation.TYPE_POSITION_3D:
+			continue
+		var idx := idle.find_track(step.track_get_path(track), Animation.TYPE_POSITION_3D)
+		if idx < 0 or idle.track_get_key_count(idx) == 0:
+			continue
+		var start := step.position_track_interpolate(track, 0.0)
+		var rest := idle.position_track_interpolate(idx, 0.0)
+		step.track_set_key_value(track, 0, rest)
+		return start - rest
+	return Vector3.ZERO
