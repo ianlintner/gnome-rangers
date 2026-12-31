@@ -27,6 +27,10 @@ func exit() -> void:
 
 
 func physics_update(delta: float) -> void:
+	if player.mount != null:
+		# The exit closed on entry. Never locomote a still-attached rider.
+		state_machine.transition_to(&"Mounted")
+		return
 	player.locomote(Vector3.ZERO, player.stats.deceleration, delta)
 	_elapsed += delta
 	var progress := clampf(_elapsed / maxf(0.01, _duration), 0.0, 1.0)

@@ -21,7 +21,11 @@ func physics_update(delta: float) -> void:
 	_elapsed += delta
 	var duration: float = maxf(cat.stats.mount_duration, 0.01)
 	var progress := clampf(_elapsed / duration, 0.0, 1.0)
-	cat.place_rider(progress)
+	if not cat.place_rider(progress):
+		# An overlap at every visited step leaves no safe exit yet.
+		if player.mount == null:
+			state_machine.transition_to(&"Idle")
+		return
 	var lift := smoothstep(0.0, 0.8, progress)
 	player.animator.pose_rider(
 		smoothstep(0.05, 0.85, progress), (lift - 1.0) * player.mounted_model_offset

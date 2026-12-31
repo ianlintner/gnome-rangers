@@ -48,6 +48,7 @@ var _model_rest_position: Vector3 = Vector3.ZERO
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _saved_collision_layer: int = 0
 var _saved_collision_mask: int = 0
+var _restore_on_revive := false
 var _interaction_target: Interactable = null
 
 @onready var stamina: StaminaComponent = $Stamina
@@ -95,6 +96,10 @@ func _ready() -> void:
 ## by the flow controller before it emits `player_respawned`; this only restarts
 ## the state machine, which otherwise has no exit from Dead.
 func revive() -> void:
+	if _restore_on_revive:
+		# Main has now moved us to the checkpoint, clear of the fatal contact.
+		_restore_on_revive = false
+		_restore_foot_collision()
 	if state_machine.current_state_name == &"Dead":
 		state_machine.transition_to(&"Idle")
 
@@ -264,6 +269,18 @@ func end_ride() -> void:
 	if mount != null:
 		model.position = _model_rest_position
 	mount = null
+	if health.is_dead():
+		_restore_on_revive = true
+	else:
+		_restore_foot_collision()
+
+
+## Boarding checks the same layers that the ranger will meet after release.
+func on_foot_mask() -> int:
+	return _saved_collision_mask if mount != null else collision_mask
+
+
+func _restore_foot_collision() -> void:
 	collision_layer = _saved_collision_layer
 	collision_mask = _saved_collision_mask
 
@@ -297,6 +314,11 @@ func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
 		flask.cancel_sip()
 	if to_name == &"AttackLight":
 		return  # the attack runner requests the attack clip itself
+	# Dismounting.enter() can release us or be refused by a moving blocker.
+	# Only keep the seated pose while attached, never at floor height.
+	if to_name == &"Dismounting" and mount == null:
+		animator.play_for_state(PlayerAnimator.LOCOMOTION)
+		return
 	if to_name in [&"Aim", &"MountedAim"]:
 		# begin_draw() runs on entry and emits only on success. A refused draw
 		# waits at the nock pose; the eventual signal starts the real draw.
