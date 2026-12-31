@@ -27,6 +27,7 @@ const WALK_CLIP_FRACTION: float = 0.35
 
 var tree: AnimationTree = null
 
+var _stride := CatStride.new()
 var _playback: AnimationNodeStateMachinePlayback = null
 var _nodes: Dictionary = {}
 ## Time scale applied to the pounce clip so it fits the pounce timings.
@@ -61,7 +62,13 @@ func setup(model: Node, stats: MountStats) -> void:
 	if _nodes.has(&"Pounce"):
 		tree.set("parameters/Pounce/scale/scale", _pounce_scale)
 	_playback = tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+	_stride.setup(model)
+	tree.mixer_applied.connect(_correct_stride)
 	_playback.start(LOCOMOTION)
+
+
+func _correct_stride() -> void:
+	_stride.apply(current_node() == LOCOMOTION)
 
 
 ## Feeds the ground speed (m/s) to the locomotion blend.

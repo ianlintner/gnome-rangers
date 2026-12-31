@@ -55,9 +55,7 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 
 var _call_cooldown_left: float = 0.0
 var _last_prompt_available: bool = false
 var _last_prompt_in_range: bool = false
-var _skeleton: Skeleton3D = null
-## Index of [constant SADDLE_BONE] in [member _skeleton]; -1 without a saddle bone.
-var _saddle_bone: int = -1
+var _boarding := CatBoarding.new()
 
 @onready var health: HealthComponent = $Health
 @onready var poise: PoiseComponent = $Poise
@@ -87,7 +85,7 @@ func _ready() -> void:
 	poise.poise_broken.connect(_on_poise_broken)
 	hurtbox.damaged.connect(_check_knock_off)
 	interactable.interacted.connect(_on_interacted)
-	_setup_saddle()
+	_boarding.setup(model)
 	CatSilhouette.attach(model)
 	animator.setup(model, stats)
 	state_machine.state_changed.connect(_on_state_changed)
@@ -152,10 +150,9 @@ func can_be_mounted_by(actor: Node3D) -> bool:
 	return actor.global_position.distance_to(global_position) <= stats.mount_range
 
 
-## Seats `actor` (the player) and puts the cat under its control. The player's Mounting
-## state blends it onto the saddle; [method finish_mounting] completes the hand-over.
+## Seats `actor` on the saddle if a flank arc is clear; [method finish_mounting] hand-over.
 func attach_rider(actor: Player) -> bool:
-	if rider != null or actor == null:
+	if rider != null or actor == null or not _boarding.begin(self, actor):
 		return false
 	rider = actor
 	rider_seated = false
@@ -176,25 +173,32 @@ func finish_mounting() -> void:
 	EventBus.mount_health_changed.emit(health.current, health.max_health)
 
 
-## Frees the saddle. `thrown` flings the rider away from `from_direction` (the way the hit
-## travelled); otherwise the rider steps down beside the cat.
+## Frees the saddle; `thrown` flings the rider away, else steps down beside the cat.
 func detach_rider(thrown: bool, from_direction: Vector3 = Vector3.ZERO) -> void:
 	if rider == null:
 		return
-	var actor: Player = rider
+	if thrown:
+		if not rider.health.is_dead() and not _boarding.can_release(self, rider):
+			return
+		# Launch from where the rider actually is, including during a climb.
+		var away := Vector3(from_direction.x, 0.0, from_direction.z)
+		away = away.normalized() if away.length() > 0.001 else global_basis.z
+		rider.velocity = away * stats.knock_off_speed + Vector3.UP * stats.knock_off_lift
+	else:
+		var landing: Variant = CatBoarding.landing(self, rider)
+		if landing == null:
+			return
+		rider.global_position = landing as Vector3
+		rider.velocity = Vector3.ZERO
+	_release_rider(thrown)
+
+
+func _release_rider(thrown: bool) -> void:
+	var actor := rider
 	rider = null
-	var was_seated: bool = rider_seated
+	var was_seated := rider_seated
 	rider_seated = false
 	_disconnect_rider(actor)
-	var seat: Vector3 = seat_transform().origin
-	if thrown:
-		var away: Vector3 = Vector3(from_direction.x, 0.0, from_direction.z)
-		away = away.normalized() if away.length() > 0.001 else global_basis.z
-		actor.global_position = seat
-		actor.velocity = away * stats.knock_off_speed + Vector3.UP * stats.knock_off_lift
-	else:
-		actor.global_position = global_position + global_basis * stats.dismount_offset
-		actor.velocity = Vector3.ZERO
 	actor.end_ride()
 	drive_direction = Vector3.ZERO
 	drive_gallop = false
@@ -206,25 +210,22 @@ func detach_rider(thrown: bool, from_direction: Vector3 = Vector3.ZERO) -> void:
 	rider_dismounted.emit(actor, thrown)
 
 
-## Where the rider's feet sit: the saddle bone (or a fixed height when the model has none).
+## Rider origin relative to the saddle bone, or a fixed height without a skeleton.
 func seat_transform() -> Transform3D:
-	var basis_yaw := Basis(Vector3.UP, rotation.y)
-	var anchor: Vector3 = (
-		global_position + basis_yaw * Vector3(0.0, stats.fallback_seat_height, 0.0)
-	)
-	if _saddle_bone != -1:
-		# Read the bone pose directly: it is recomputed on demand, so the seat is exact for this
-		# tick whatever the order of deferred skeleton updates and rendered frames.
-		anchor = _skeleton.global_transform * _skeleton.get_bone_global_pose(_saddle_bone).origin
-	return Transform3D(basis_yaw, anchor + basis_yaw * stats.rider_offset)
+	return _boarding.seat_transform(self)
 
 
-## Moves the rider towards the seat; `weight` 1 snaps it there.
-func place_rider(weight: float = 1.0) -> void:
+## Moves along the vault; an obstruction aborts boarding without teleporting.
+func place_rider(weight: float = 1.0) -> bool:
 	if rider == null:
-		return
-	var seat: Transform3D = seat_transform()
-	rider.global_transform = rider.global_transform.interpolate_with(seat, clampf(weight, 0.0, 1.0))
+		return false
+	var pose := _boarding.climb(seat_transform(), weight)
+	if not rider_seated and not _boarding.advance(self, rider, pose.origin):
+		if _boarding.can_release(self, rider):
+			_release_rider(false)
+		return false
+	rider.global_transform = pose
+	return true
 
 
 # --- Driving ------------------------------------------------------------------------------
@@ -376,15 +377,6 @@ func _disconnect_rider(actor: Player) -> void:
 func _sync_rider() -> void:
 	if rider != null and rider_seated:
 		place_rider(1.0)
-
-
-func _setup_saddle() -> void:
-	var skeleton := model.find_child("Skeleton3D", true, false) as Skeleton3D
-	if skeleton == null or skeleton.find_bone(SADDLE_BONE) == -1:
-		push_warning("CatMount: no saddle bone; seating the rider at the fallback height")
-		return
-	_skeleton = skeleton
-	_saddle_bone = skeleton.find_bone(SADDLE_BONE)
 
 
 func _find_player() -> Node3D:
