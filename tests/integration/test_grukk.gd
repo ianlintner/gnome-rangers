@@ -203,3 +203,24 @@ func test_death_spawns_a_burst_beside_grukk_that_frees_itself() -> void:
 	assert_null(_find_vfx(_boss, DeathBurst), "not parented to the corpse")
 	await wait_seconds(DeathBurst.LIFETIME + 0.3)
 	assert_false(is_instance_valid(burst), "death burst auto-frees")
+
+
+func test_phase_change_restarts_an_existing_combat_roar() -> void:
+	var roar: BossMoveData = load("res://actors/bosses/orc_brute/moves/roar.tres")
+	_boss.engage(_player)
+	assert_true(_boss.start_move(roar))
+	await wait_physics_frames(3)
+	var anim := _boss.animation_player
+	assert_eq(anim.current_animation, &"roar")
+	anim.seek(0.7, true)
+	_hit("Body", 310.0)
+	assert_false(_boss.runner.is_busy())
+	assert_eq(_boss.state_machine.current_state_name, &"PhaseTransition")
+	assert_eq(anim.current_animation, &"roar")
+	assert_eq(anim.current_animation_position, 0.0, "the full transition starts now")
+	# A resumed roar would end before the 1.4 s transition.
+	await wait_physics_frames(66)
+	assert_eq(_boss.state_machine.current_state_name, &"PhaseTransition")
+	assert_eq(anim.current_animation, &"roar")
+	assert_gt(anim.current_animation_position, 0.9)
+	assert_true(anim.is_playing())
