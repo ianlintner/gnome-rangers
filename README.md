@@ -44,18 +44,30 @@ Godot 4.8) is the "Later" list in [`PLAN.md`](PLAN.md#later-not-on-the-board-unt
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
 | Move | W A S D | Left stick |
-| Look | Mouse | Right stick |
+| Look | Mouse or arrow keys | Right stick |
 | Sprint | Left Shift | Left stick click |
 | Dodge roll | Space | B / Circle |
-| Light attack | Left mouse | X / Square |
-| Heavy attack | Right mouse | Y / Triangle |
+| Light attack | J / left mouse | X / Square |
+| Heavy attack | K / right mouse | Y / Triangle |
 | Aim bow | Q | Left trigger |
-| Fire bow | Left mouse while aiming | Right trigger |
-| Lock on | Middle mouse | R1 |
-| Switch lock target | Mouse wheel | D-pad left / right |
-| Call cat / mount / dismount | C | D-pad down |
-| Interact (rest at checkpoint) | E | A / Cross |
+| Fire bow | J / left mouse while aiming | Right trigger |
+| Toggle lock on | F / middle mouse | RB / R1 |
+| Switch lock target | Z / X or mouse wheel | D-pad left / right |
+| Whistle for the cat | C | D-pad down |
+| Interact (rest, mount or dismount) | E | A / Cross |
+| Pounce while galloping with a target locked in range | K / right mouse | Y / Triangle |
+| Drink from the flask | R | D-pad up |
 | Pause | Esc | Start |
+
+Pause and choose **Controls** for the full reference. On small screens, use the left
+and right arrow keys or D-pad to change pages. The web game needs a keyboard (mouse optional)
+or a controller; opting in on a phone does not enable touch gameplay.
+
+On a laptop, turn with the arrow keys and face a nearby enemy. Press **F** once to lock.
+The hollow diamond marks the target. Use **Z** for a target to the left or **X** to the
+right; press **F** again to let go. Locked movement strafes. Use **J** for a quick strike
+or hold and release **K** for a heavy one. Hold **Q** to aim and draw the bow;
+tap **J** to shoot while aiming. No middle click required.
 
 Bindings live in `project.godot` as named InputMap actions; the table is a summary, so check
 the Input Map editor if you rebind.

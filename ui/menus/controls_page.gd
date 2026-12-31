@@ -20,13 +20,13 @@ func _ready() -> void:
 	card.dismiss_on_confirm = false
 	card.persist_on_dismiss = false
 	card.show_dismiss_hint = false
-	card.custom_minimum_size = Vector2(520.0, 320.0)
-	card.set_anchors_preset(Control.PRESET_FULL_RECT)
-	card.offset_left = 0.0
-	card.offset_top = 0.0
-	card.offset_right = 0.0
-	card.offset_bottom = 0.0
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var centre: Node = get_node_or_null("Centre")
-	if centre != null:
-		centre.add_child(card)
+	var centre := get_node("Centre") as VBoxContainer
+	centre.add_child(card)
+	centre.move_child(card, _list.get_index())
+	get_viewport().size_changed.connect(_resize_card.bind(card))
+	_resize_card(card)
+
+
+func _resize_card(card: ControlsCard) -> void:
+	card.custom_minimum_size.x = minf(690, get_viewport_rect().size.x - 16)
+	(get_node("Centre") as Control).set_offsets_preset(Control.PRESET_CENTER)

@@ -5,6 +5,9 @@ extends BossBase
 ## the encounter spot owns its revive/clear lifecycle. Mobs leash to their home so
 ## a player who runs past can escape, and a spot can open/close their attack gate.
 
+## Only the roaming prefabs opt in to contact with the on-foot ranger.
+const PLAYER_BODY := 2
+
 ## Spot anchor this mob returns to when the player leaves the leash.
 @export var home_position: Vector3 = Vector3.ZERO
 ## Horizontal distance beyond which the mob drops its target and walks home.
@@ -14,8 +17,9 @@ var attack_gate: Callable = Callable()
 
 var returning_home: bool = false
 var _home_marker: Node3D = null
-## Collision layer while alive; cleared on death so a corpse never blocks the cat.
+## Collision layer while alive; cleared on death so a corpse never blocks the ranger or the cat.
 var _live_collision_layer: int = 0
+var _blocked_player: bool = false
 
 
 func _ready() -> void:
@@ -24,6 +28,7 @@ func _ready() -> void:
 	if stats != null:
 		poise.apply_stats(stats)
 	_live_collision_layer = collision_layer
+	_blocked_player = get_collision_mask_value(PLAYER_BODY)
 	super._ready()
 
 
@@ -32,6 +37,7 @@ func _on_died() -> void:
 	# A fallen mob must not become a permanent obstacle: the cat has the mob layer in its
 	# mask and a corpse at an encounter spot pins it for the rest of the run.
 	collision_layer = 0
+	set_collision_mask_value(PLAYER_BODY, false)
 
 
 func _is_arena_boss() -> bool:
@@ -116,6 +122,7 @@ func reset_boss() -> void:
 	# No "won" latch: a mob can be revived by its spot at any time.
 	defeated = false
 	collision_layer = _live_collision_layer
+	set_collision_mask_value(PLAYER_BODY, _blocked_player)
 	returning_home = false
 	engaged = false
 	target = null

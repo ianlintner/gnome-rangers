@@ -77,6 +77,9 @@ signal bow_draw_changed(ratio: float)
 ## `target` is null when lock-on releases.
 signal lock_on_changed(target: Node)
 
+## Only announced on a failed deliberate lock attempt, never while scanning.
+signal lock_unavailable(hint: String)
+
 # --- Boss and level flow ----------------------------------------------------
 
 ## Emitted when the player enters the boss arena gate.

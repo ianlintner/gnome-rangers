@@ -7,12 +7,13 @@ const SIZE: Vector2 = Vector2(1280.0, 720.0)
 const CENTER_TOLERANCE: float = 4.0
 const COLUMN_TOLERANCE: float = 1.0
 
+const CONTROLS_PAGE: PackedScene = preload("res://ui/menus/controls_page.tscn")
 const MENUS: Array[PackedScene] = [
 	preload("res://ui/menus/title.tscn"),
 	preload("res://ui/menus/pause.tscn"),
 	preload("res://ui/menus/death.tscn"),
 	preload("res://ui/menus/victory.tscn"),
-	preload("res://ui/menus/controls_page.tscn"),
+	CONTROLS_PAGE,
 ]
 const CARD: PackedScene = preload("res://ui/hud/controls_card.tscn")
 const HUD: PackedScene = preload("res://ui/hud/hud.tscn")
@@ -130,16 +131,7 @@ func test_hud_prompt_boss_and_overlay_card_do_not_overlap() -> void:
 	assert_true(screen.encloses(prompt_rect), "prompt fits on-screen: %s" % prompt_rect)
 	assert_true(screen.encloses(boss_rect), "boss bar fits on-screen: %s" % boss_rect)
 	assert_true(screen.encloses(card_rect), "controls card fits on-screen: %s" % card_rect)
-	var glyphs: GridContainer = card.get_node("Rows/Glyphs") as GridContainer
-	var hint: Label = card.get_node("Rows/DismissHint") as Label
-	assert_true(
-		card_rect.encloses(glyphs.get_global_rect()),
-		"13 rows and header fit in card: %s / %s" % [glyphs.get_global_rect(), card_rect]
-	)
-	assert_true(
-		card_rect.encloses(hint.get_global_rect()),
-		"hint fits in card: %s / %s" % [hint.get_global_rect(), card_rect]
-	)
+	_assert_lesson_fits(card)
 
 
 func test_overlay_card_leaves_bars_prompt_and_reticle_clear_at_720p_and_1080p() -> void:
@@ -161,7 +153,7 @@ func test_overlay_card_leaves_bars_prompt_and_reticle_clear_at_720p_and_1080p() 
 		var reticle: Rect2 = Rect2(size * 0.5 - Vector2(52.0, 52.0), Vector2(104.0, 104.0))
 		assert_true(screen.encloses(card_rect), "card on screen at %s" % size)
 		assert_true(screen.encloses(bars), "bars on screen at %s" % size)
-		assert_true(card.get_global_rect().encloses(card.get_node("Rows").get_global_rect()))
+		_assert_lesson_fits(card)
 		assert_false(card_rect.intersects(bars), "card clears the bars at %s" % size)
 		assert_false(card_rect.intersects(prompt), "card clears the prompt at %s" % size)
 		assert_false(card_rect.intersects(reticle), "card leaves the reticle visible at %s" % size)
@@ -203,11 +195,7 @@ func test_flask_counter_and_boss_poise_bar_fit_at_720p_and_1080p() -> void:
 		var poise: Control = hud.find_child("BossPoiseBar", true, false) as Control
 		assert_true(boss.encloses(poise.get_global_rect()), "poise bar inside Boss")
 		assert_almost_eq(poise.size.y, BossPoiseBar.BAR_HEIGHT, 0.5)
-		var glyphs: Control = card.get_node("Rows/Glyphs") as Control
-		assert_true(
-			card_rect.encloses(glyphs.get_global_rect()),
-			"13 rows fit: %s / %s" % [glyphs.get_global_rect(), card_rect]
-		)
+		_assert_lesson_fits(card)
 		assert_gte(prompt.position.y - card_rect.end.y, 8.0, "card keeps its gap to the prompt")
 		hud.free()
 	_host.size = Vector2i(int(SIZE.x), int(SIZE.y))
@@ -216,3 +204,40 @@ func test_flask_counter_and_boss_poise_bar_fit_at_720p_and_1080p() -> void:
 func _settle() -> void:
 	for _i: int in range(4):
 		await get_tree().process_frame
+
+
+## The first-run lesson and full reference are different layouts. Measure the
+## visible rows (including their children), not a hidden sibling's stale rect.
+func _assert_lesson_fits(card: ControlsCard) -> void:
+	var bounds := card.get_global_rect()
+	var captions: Array[String] = []
+	for item in card.find_children("*", "Label", true, false):
+		var line := item as Label
+		if line.is_visible_in_tree():
+			captions.append(line.text)
+			assert_true(bounds.encloses(line.get_global_rect()), "%s inside lesson" % line.text)
+			assert_true(bounds.encloses(line.get_parent().get_global_rect()), "row inside lesson")
+	for expected: String in [
+		"RANGER BASICS", "Lock on", "Switch target", "All controls", "Dismiss"
+	]:
+		assert_has(captions, expected)
+
+
+func test_all_controls_including_cycle_and_pounce_fit_the_visible_pause_card() -> void:
+	for size: Vector2i in [Vector2i(SIZE), Vector2i(1920, 1080)]:
+		_host.size = size
+		var page := CONTROLS_PAGE.instantiate()
+		_host.add_child(page)
+		await _settle()
+		var card := page.get_node("Centre/ControlsCard") as ControlsCard
+		var card_rect := card.get_global_rect()
+		var glyphs := card.get_node("Rows/Glyphs") as GridContainer
+		assert_true(glyphs.is_visible_in_tree())
+		assert_true(Rect2(Vector2.ZERO, Vector2(size)).encloses(card_rect))
+		assert_true(card_rect.encloses(card.get_node("Rows").get_global_rect()))
+		assert_true(card_rect.encloses(glyphs.get_global_rect()), "all rows and header fit")
+		assert_eq(glyphs.get_child_count(), 3 * (ControlsCard.GROUPS.size() + 1))
+		for cell: Control in glyphs.get_children():
+			assert_true(cell.is_visible_in_tree())
+			assert_true(card_rect.encloses(cell.get_global_rect()), "cell inside pause reference")
+		page.free()

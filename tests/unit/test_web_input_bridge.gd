@@ -23,6 +23,7 @@ const SOURCE_DIRS: Array[String] = [
 
 class FakeWindow:
 	extends RefCounted
+	var devicePixelRatio: float = 1.0
 	var __grPlaying: Variant = null
 	var __grTelemetry: Variant = null
 	var __grWarmupDone: Variant = null
@@ -266,3 +267,14 @@ func _collect_scripts(dir: String, into: Array[String]) -> void:
 			into.append(dir.path_join(file))
 	for child: String in DirAccess.get_directories_at(dir):
 		_collect_scripts(dir.path_join(child), into)
+
+
+func test_browser_density_tracks_logical_ui_size_without_double_scaling() -> void:
+	var viewport := get_window()
+	var prior := viewport.content_scale_factor
+	for density: float in [2.0, 1.5, 0.8, 5.0, 2.0, 1.0]:
+		_window.devicePixelRatio = density
+		_bridge._process(0.6)
+		assert_almost_eq(viewport.content_scale_factor, density, 0.001)
+		assert_almost_eq(viewport.get_visible_rect().size.x, float(viewport.size.x) / density, 1.0)
+	viewport.content_scale_factor = prior
