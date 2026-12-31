@@ -10,7 +10,9 @@
 /* Colours are the Palette tokens: forest shadow, rim light, canopy haze, blanket ochre. */
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 	background: #141911; color: #E2E6D5; font-family: Georgia, "Times New Roman", serif; }
-#canvas { display: block; outline: none; touch-action: none; }
+/* While Godot resizes the backing store, an old landscape width must not expand
+   the mobile layout viewport and shrink the entire game after rotation. */
+#canvas { display: block; outline: none; touch-action: none; max-width: 100vw; max-height: 100vh; }
 .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
 	justify-content: flex-end; box-sizing: border-box; padding: 6vh 24px; text-align: center;
 	background: #141911 linear-gradient(rgba(20, 25, 17, 0.1), rgba(20, 25, 17, 0.92)); }

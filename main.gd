@@ -69,6 +69,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_fade.visible = false
 	_hud.visible = false
+	state_changed.connect(_controls.show_gameplay_hints.bind(_hud))
 	_fade.color = Color(
 		Palette.FOREST_SHADOW.r, Palette.FOREST_SHADOW.g, Palette.FOREST_SHADOW.b, 0.0
 	)

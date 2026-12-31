@@ -99,6 +99,7 @@ shader_parameter/normal_far_share = null
 shader_parameter/normal_fade_begin = null
 shader_parameter/normal_fade_end = null
 shader_parameter/arena_normal_share = null
+shader_parameter/crown_shade_strength = null
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_7ymib"]
 material = SubResource("ShaderMaterial_j83cs")
@@ -2024,6 +2025,7 @@ visibility_end = 38.0
 wind = false
 
 [node name="Checkpoint" type="Node3D" parent="." unique_id=1945901776 instance=ExtResource("24_d3ssi")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.85, 0, 2)
 script = ExtResource("25_n454s")
 
 [node name="ForwardCheckpoint" type="Node3D" parent="." unique_id=1113492031 instance=ExtResource("24_d3ssi")]

@@ -110,6 +110,24 @@ func test_level_publishes_spawn_transform() -> void:
 	assert_eq(GameState.spawn_transform.origin, start.global_transform.origin)
 
 
+func test_opening_ring_leaves_the_first_steps_clear_but_rest_in_reach() -> void:
+	var level := await _load_level()
+	var start: Node3D = level.get_node("PlayerStart")
+	var camp: Checkpoint = level.get_node("Checkpoint")
+	var ring: Node3D = camp.get_node("Ring")
+	var size: Vector3 = ring.get_meta("size")
+	# The non-colliding caps are almost as high as the ranger. Leave room for a mount too.
+	var clearance := absf(ring.global_position.x - start.global_position.x) - size.x * 0.5
+	assert_gte(clearance, 1.1, "Keep the mushroom caps out of the first forward walk")
+	assert_true(ring.is_visible_in_tree())
+	assert_eq(camp.position, RootfallLayout.CHECKPOINT_POS)
+	var trigger: CollisionShape3D = camp.get_node("Interactable/Shape")
+	var reach := (trigger.shape as SphereShape3D).radius
+	assert_lt(start.global_position.distance_to(trigger.global_position), reach, "Rest from spawn")
+	camp.rest(null)
+	assert_eq(GameState.respawn_transform_for_player().origin, camp.global_position)
+
+
 func test_navmesh_is_baked_and_connects_checkpoint_to_arena_centre() -> void:
 	var level: Node3D = await _load_level()
 	var region: NavigationRegion3D = level.get_node("NavigationRegion3D")
