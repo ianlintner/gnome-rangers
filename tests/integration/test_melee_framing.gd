@@ -272,3 +272,42 @@ func test_side_obstacle_leaves_two_whole_fighters_and_ground_in_frame() -> void:
 		assert_gt(_arm.get_hit_length(), 2.4, "prefer the open side")
 		_check_frame()
 		assert_gt(absf(_project(_enemy, 0.95).x - _project(_ranger, 0.95).x), 0.045)
+
+
+func test_defeat_keeps_the_last_view_without_dragging_free_look() -> void:
+	var marker := LockOnTarget.new()
+	marker.name = "LockOnTarget"
+	marker.position.y = 1.0
+	_enemy.add_child(marker)
+	_enemy.position.z = -0.75
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(60)
+	var front := -_eye.global_basis.z
+	var origin := _eye.global_position
+	assert_gt(absf(_arm.rotation.y), 0.5)
+	marker.enabled = false
+	EventBus.lock_on_changed.emit(null)
+	_check_neutral_ray()
+	assert_gt(front.dot(-_eye.global_basis.z), 0.9999, "don't cut away from the defeated enemy")
+	assert_lt(origin.distance_to(_eye.global_position), 0.55)
+	await wait_physics_frames(12)
+	_check_neutral_ray()
+	assert_gt(front.dot(-_eye.global_basis.z), 0.9999)
+	_rig.look(0.15, 0.11)
+	var moved := -_eye.global_basis.z
+	assert_lt(front.dot(moved), 0.995)
+	await wait_physics_frames(10)
+	_check_neutral_ray()
+	assert_gt(moved.dot(-_eye.global_basis.z), 0.9999)
+
+
+func test_freed_opponent_leaves_the_camera_facing_the_fight() -> void:
+	_enemy.position = Vector3(0.5, 0.0, -0.65)
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(60)
+	var front := -_eye.global_basis.z
+	_enemy.queue_free()
+	await wait_physics_frames(3)
+	_check_neutral_ray()
+	assert_gt(front.dot(-_eye.global_basis.z), 0.9999)
+	assert_almost_eq(_arm.rotation.y, 0.0, 0.001)

@@ -160,7 +160,7 @@ func _measure_pair() -> void:
 	_tall = 0.0
 	_contact = 0.0
 	if not is_instance_valid(lock_target) or _target == null or aiming or is_mounted():
-		_release_melee_view()
+		_release_melee_view(not is_instance_valid(lock_target))
 		return
 	var delta := lock_target.global_position - _target.global_position
 	var distance := Vector2(delta.x, delta.z).length()
@@ -176,10 +176,22 @@ func _measure_pair() -> void:
 	_contact = (1.0 - smoothstep(0.65, 1.9, distance)) * (1.0 - _tall)
 
 
-## Drop only the presentation offset. The bow reads the centre ray in the
-## same tick as aim_changed; easing it out would steer a quick shot. Keep
-## zoom, shoulder translation, the player's heading and saved FOV independent.
-func _release_melee_view() -> void:
+## Drop presentation offsets immediately. The bow reads the centre ray in
+## the same tick as aim_changed. Only a defeated or removed target hands
+## its visible direction to free look; deliberate changes keep control yaw.
+func _release_melee_view(keep_view: bool = false) -> void:
+	if keep_view and _arm != null and not is_zero_approx(_arm.rotation.y):
+		if not aiming and _target != null and not is_mounted():
+			# An involuntary drop at contact must not swing the view away from
+			# the fall. Hand the visible ray to free look once, without drift.
+			var front := -camera.global_basis.z
+			yaw = atan2(-front.x, -front.z)
+			pitch = clampf(
+				asin(clampf(front.y, -1.0, 1.0)),
+				deg_to_rad(tuning.pitch_min_degrees),
+				deg_to_rad(tuning.pitch_max_degrees)
+			)
+			rotation.y = yaw
 	_shoulder = 1.0
 	_melee_tilt = 0.0
 	if _arm != null:
@@ -316,6 +328,13 @@ static func sanitize_sensitivity(value: Variant) -> float:
 
 
 func _on_lock_on_changed(target: Node) -> void:
+	if target == null:
+		var defeated := not is_instance_valid(lock_target)
+		if not defeated:
+			var marker := lock_target.get_node_or_null(^"LockOnTarget") as LockOnTarget
+			defeated = (
+				lock_target.is_queued_for_deletion()
+				or (marker != null and (not marker.enabled or marker.is_queued_for_deletion()))
+			)
+		_release_melee_view(defeated)
 	lock_target = target as Node3D
-	if lock_target == null:
-		_release_melee_view()
