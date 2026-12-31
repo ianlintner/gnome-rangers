@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=29 format=3]
 
 [ext_resource type="Script" path="res://actors/enemies/mob_base/mob_base.gd" id="1_mob"]
 [ext_resource type="CombatStats" path="res://actors/enemies/goblin_spear/spear_stats.tres" id="2_stats"]
@@ -22,6 +22,7 @@
 [ext_resource type="PackedScene" path="res://assets/characters/grukk_orc_brute/grukk_orc_brute.glb" id="21_model"]
 [ext_resource type="Script" path="res://core/components/lock_on_target.gd" id="22_lock"]
 [ext_resource type="Script" path="res://actors/enemies/goblin_spear/spear_prop_tint.gd" id="23_tint"]
+[ext_resource type="Script" path="res://actors/enemies/mob_base/glade_motion.gd" id="30_motion"]
 [ext_resource type="Script" path="res://fx/figure_ground/actor_figure_ground.gd" id="99_figure"]
 
 [sub_resource type="CapsuleShape3D" id="body_shape"]
@@ -91,6 +92,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
 shape = SubResource("body_shape")
 
 [node name="Model" type="Node3D" parent="."]
+script = ExtResource("30_motion")
 
 [node name="SpearGlb" parent="Model" instance=ExtResource("21_model")]
 transform = Transform3D(0.55, 0, 0, 0, 0.55, 0, 0, 0, 0.55, 0, 0, 0)
