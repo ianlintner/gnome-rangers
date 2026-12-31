@@ -210,3 +210,65 @@ func test_switching_opponents_rotates_control_heading_without_a_camera_cut() -> 
 	assert_almost_eq(_arm.rotation.y, 0.0, 0.001)
 	assert_almost_eq(_eye.rotation.y, 0.0, 0.001)
 	assert_almost_eq(-_rig.get_flat_basis().z, Vector3.LEFT, Vector3.ONE * 0.01)
+
+
+func _check_neutral_ray() -> void:
+	var centre := Vector2(_view.size) * 0.5
+	var pitch := Basis(Vector3.RIGHT, _rig.pitch)
+	var expected := _rig.get_flat_basis() * pitch * Vector3.FORWARD
+	var ray := _eye.project_ray_normal(centre)
+	assert_gt(expected.dot(ray), 0.99999, "reticle responds only to manual yaw and pitch")
+
+
+func test_quick_bow_from_point_blank_uses_the_manual_reticle_immediately() -> void:
+	_enemy.position.z = -0.58
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(60)
+	assert_gt(absf(_arm.rotation.y), 0.35)
+	var bow := BowComponent.new()
+	_ranger.add_child(bow)
+	bow.data = BowData.new()
+	bow.data.aim_range = 60.0
+	EventBus.aim_changed.emit(true)
+	_check_neutral_ray()
+	await wait_physics_frames(1)
+	_check_neutral_ray()
+	await wait_physics_frames(4)
+	_check_neutral_ray()
+	var expected := _rig.get_flat_basis() * Basis(Vector3.RIGHT, _rig.pitch) * Vector3.FORWARD
+	var origin := _ranger.position + Vector3.UP * 0.85
+	var shot := bow.aim_direction(_ranger, origin, _eye, [])
+	assert_gt(expected.dot(shot), 0.999, "quick shot follows manual aim, not the outgoing orbit")
+	_rig.look(0.21, 0.17)
+	_check_neutral_ray()
+	EventBus.aim_changed.emit(false)
+
+
+func test_unlock_and_lost_target_do_not_steer_the_free_camera() -> void:
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(60)
+	EventBus.lock_on_changed.emit(null)
+	_check_neutral_ray()
+	_rig.look(0.13, 0.16)
+	_check_neutral_ray()
+	EventBus.lock_on_changed.emit(_enemy)
+	await wait_physics_frames(60)
+	_enemy.queue_free()
+	await wait_physics_frames(2)
+	_check_neutral_ray()
+
+
+func test_side_obstacle_leaves_two_whole_fighters_and_ground_in_frame() -> void:
+	var wall := PlayerWorld.make_box(Vector3(0.25, 7.0, 10.0), Vector3(0.85, 2, 2))
+	_view.add_child(wall)
+	var settings := Settings.new()
+	settings.fov = 70.0
+	_rig.apply_settings(settings)
+	EventBus.lock_on_changed.emit(_enemy)
+	for x: float in [0.85, 1.65, 2.7, -0.85]:
+		wall.position.x = x
+		await wait_physics_frames(60)
+		assert_lt(_eye.get_camera_transform().origin.x * signf(x), absf(x) - 0.125)
+		assert_gt(_arm.get_hit_length(), 2.4, "prefer the open side")
+		_check_frame()
+		assert_gt(absf(_project(_enemy, 0.95).x - _project(_ranger, 0.95).x), 0.045)

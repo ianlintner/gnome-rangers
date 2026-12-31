@@ -30,6 +30,7 @@ var aiming: bool = false
 var shake_strength: float = 0.0
 
 var _target: Node3D = null
+var _shoulder: float = 1.0
 var _melee_tilt: float = 0.0
 var _close: float = 0.0
 var _tall: float = 0.0
@@ -103,6 +104,7 @@ func decay_shake(delta: float) -> void:
 
 ## Sets the node to follow and snaps the rig onto it.
 func set_target(target: Node3D) -> void:
+	_release_melee_view()
 	_target = target
 	if _target != null:
 		global_position = _target.global_position + Vector3.UP * tuning.pivot_height
@@ -139,6 +141,8 @@ func _frame_lock_target(delta: float) -> void:
 ## Switches over-the-shoulder aim framing on or off (driven by `EventBus.aim_changed`).
 func set_aim_mode(active: bool) -> void:
 	aiming = active
+	if active:
+		_release_melee_view()
 
 
 func _ease_aim_framing(delta: float) -> void:
@@ -156,6 +160,7 @@ func _measure_pair() -> void:
 	_tall = 0.0
 	_contact = 0.0
 	if not is_instance_valid(lock_target) or _target == null or aiming or is_mounted():
+		_release_melee_view()
 		return
 	var delta := lock_target.global_position - _target.global_position
 	var distance := Vector2(delta.x, delta.z).length()
@@ -171,6 +176,66 @@ func _measure_pair() -> void:
 	_contact = (1.0 - smoothstep(0.65, 1.9, distance)) * (1.0 - _tall)
 
 
+## Drop only the presentation offset. The bow reads the centre ray in the
+## same tick as aim_changed; easing it out would steer a quick shot. Keep
+## zoom, shoulder translation, the player's heading and saved FOV independent.
+func _release_melee_view() -> void:
+	_shoulder = 1.0
+	_melee_tilt = 0.0
+	if _arm != null:
+		_arm.rotation.y = 0.0
+		_arm.rotation.x = pitch
+		camera.rotation.y = 0.0
+
+
+## Probe the actual swept volume before committing to an orbit. The spring
+## arm is still the final authority (including during a shoulder change).
+func _clearance(angle: float, tilt: float) -> float:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _arm.shape
+	query.collision_mask = _arm.collision_mask
+	query.transform = Transform3D(Basis.IDENTITY, global_position)
+	var basis := Basis(Vector3.UP, yaw + angle) * Basis(Vector3.RIGHT, pitch - tilt)
+	query.motion = basis.z * _arm.spring_length
+	var sweep := get_world_3d().direct_space_state.cast_motion(query)
+	return sweep[0] if not sweep.is_empty() else 0.0
+
+
+## A clear arm centre can still leave the ranger behind a column. Probe
+## at the player's chest, slightly behind the shoulder, before a roll ends.
+func _cover(side: float) -> float:
+	var chest := _target.global_position + Vector3.UP
+	var reach := get_flat_basis() * Vector3(side * 1.5, 0.0, 0.6)
+	var ray := PhysicsRayQueryParameters3D.create(chest, chest + reach, _arm.collision_mask)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return 0.0
+	return 1.0 - smoothstep(0.45, 1.6, chest.distance_to(hit.position))
+
+
+func _open_orbit(orbit: float, tilt: float, room: float) -> float:
+	# Give tall opponents' overhead attacks a clear foreground at arena cover.
+	var nudge := 0.0
+	if _tall > 0.0:
+		nudge = (_cover(-1.0) - _cover(1.0)) * _tall * room * 0.66
+	var angle := clampf(orbit * _shoulder + nudge, -1.25 * room, 1.25 * room)
+	var fraction := _clearance(angle, tilt)
+	if fraction >= 0.99:
+		return angle
+	# Preserve the same shoulder if we can keep a useful angle by giving
+	# up a little distance. Reserve more distance with a narrow lens.
+	var reserve := lerpf(1.0, 0.85, smoothstep(50.0, 70.0, _base_fov))
+	var smaller := asin(clampf(sin(angle) * fraction / reserve, -1.0, 1.0))
+	if absf(smaller) >= 0.42 * room and _clearance(smaller, tilt) >= 0.78:
+		return smaller
+	# Only swap when the opposite sweep is genuinely open. Retain the
+	# chosen side until unlock to avoid oscillating along a wall.
+	if _clearance(-angle, tilt) >= 0.99:
+		_shoulder = -_shoulder
+		return -angle
+	return smaller
+
+
 func _ease_melee_framing(blend: float) -> void:
 	# Rotate the *swept* arm, never the player's movement basis. A fixed
 	# camera offset can pass through walls and shifts both actors together.
@@ -184,9 +249,10 @@ func _ease_melee_framing(blend: float) -> void:
 		var room := clampf(view.x / maxf(1.0, view.y), 0.35, 1.0)
 		orbit = deg_to_rad(tuning.melee_orbit_degrees) * _close * room * (1.0 + 0.22 * _contact)
 		tilt = deg_to_rad(tuning.melee_tilt_degrees) * _close * (1.0 - 0.5 * _tall)
+		orbit = _open_orbit(orbit, tilt, room)
 		# Look partway back across the orbit so each actor gets half the space.
 		var side := distance * sin(orbit)
-		var depth := _arm.spring_length + distance * cos(orbit) * cos(pitch - tilt)
+		var depth := _arm.get_hit_length() + distance * cos(orbit) * cos(pitch - tilt)
 		turn = -0.5 * atan2(side, depth)
 	_arm.rotation.y = lerpf(_arm.rotation.y, orbit, blend)
 	_melee_tilt = lerpf(_melee_tilt, tilt, blend)
@@ -251,3 +317,5 @@ static func sanitize_sensitivity(value: Variant) -> float:
 
 func _on_lock_on_changed(target: Node) -> void:
 	lock_target = target as Node3D
+	if lock_target == null:
+		_release_melee_view()
