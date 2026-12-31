@@ -191,6 +191,7 @@ pause={
 3d_physics/layer_7="hurtbox"
 3d_physics/layer_8="projectile"
 3d_physics/layer_9="interact"
+3d_physics/layer_10="roaming_body"
 
 [physics]
 
