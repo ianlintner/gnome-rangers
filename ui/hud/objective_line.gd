@@ -11,6 +11,11 @@ const ACT_TWO_OBJECTIVE := "Hunt Skarn the Briar-Hunter"
 func _ready() -> void:
 	_refresh_text()
 	horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var backing := HudBuilder.text_backing_style()
+	backing.content_margin_top = 0
+	backing.content_margin_bottom = 0
+	add_theme_stylebox_override("normal", backing)
 	add_theme_font_size_override("font_size", 16)
 	add_theme_color_override("font_color", Palette.RIM_LIGHT)
 	anchor_left = 1.0

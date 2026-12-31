@@ -338,3 +338,22 @@ func test_engine_warning_acknowledgement_only_consumes_jolt_job_pool() -> void:
 	# This unit test injected the unrelated fault itself; consume it so the
 	# synthetic error does not fail this test.
 	unrelated.handled = true
+
+
+func test_bot_stops_turning_when_it_resumes_travel() -> void:
+	var pad := BotInput.new()
+	var view := _level.player_camera
+	pad.begin_tick()
+	pad.hold(&"sprint")
+	pad.look_towards(Vector3.FORWARD, Vector3(1.0, 0.8, -1.0))
+	assert_true(Input.is_action_pressed(&"look_right"))
+	assert_true(Input.is_action_pressed(&"look_up"))
+	await wait_physics_frames(2)
+	pad.begin_tick()
+	pad.steer(Vector3.FORWARD, view.get_flat_basis())
+	var heading := Vector2(view.yaw, view.pitch)
+	await wait_physics_frames(5)
+	assert_true(heading.is_equal_approx(Vector2(view.yaw, view.pitch)), "no stale look stick")
+	assert_true(Input.is_action_pressed(&"sprint"), "held buttons stay held")
+	var move := Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
+	assert_gt(move.length(), 0.9)

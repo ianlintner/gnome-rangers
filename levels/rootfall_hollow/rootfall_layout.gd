@@ -5,8 +5,8 @@ extends RefCounted
 ## The level builder (`tools/level/build_rootfall.gd`), the level script, the tests and the
 ## capture/perf presets all read these numbers, so the map has exactly one definition.
 
-## Where the Mushroom Ring checkpoint sits. The player starts beside it.
-const CHECKPOINT_POS := Vector3(0.0, 0.0, 0.0)
+## Rest is in reach at spawn; keep the tall ring clear of the first walk down -Z.
+const CHECKPOINT_POS := Vector3(-2.85, 0.0, 2.0)
 const PLAYER_START_POS := Vector3(0.0, 0.0, 3.0)
 ## Second ring, on the path edge of glade 7: a boss retry starts about 55 m from the gate.
 const FORWARD_CHECKPOINT_POS := Vector3(-5.5, 0.0, -228.0)

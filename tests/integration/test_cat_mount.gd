@@ -178,7 +178,26 @@ func test_mounted_arrow_damages_the_dummy() -> void:
 	assert_eq(_player.state_machine.current_state_name, &"Mounted")
 
 
+func _riding_key(code: Key, pressed: bool, shift: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = pressed
+	event.shift_pressed = shift
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await wait_physics_frames(2)
+
+
 func test_pounce_applies_poise_damage_and_respects_its_cooldown() -> void:
+	await _verify_pounce(false)
+
+
+func test_shift_w_and_k_pounce_without_releasing_sprint() -> void:
+	await _verify_pounce(true)
+
+
+func _verify_pounce(physical: bool) -> void:
 	await _setup(Vector3(1.2, 0, 0))
 	await _mount_up()
 	_cat.stats = _cat.stats.duplicate() as MountStats
@@ -187,13 +206,27 @@ func test_pounce_applies_poise_damage_and_respects_its_cooldown() -> void:
 	var landed: Array[bool] = []
 	_cat.pounce_landed.connect(func() -> void: landed.append(true))
 	EventBus.lock_on_changed.emit(null)
-	await _tap(&"lock_on")
+	if physical:
+		await _riding_key(KEY_F, true, false)
+		await _riding_key(KEY_F, false, false)
+	else:
+		await _tap(&"lock_on")
 	assert_eq(_player.lock_selector.current_target, _dummy, "locked onto the dummy")
-	Input.action_press(&"move_forward")
-	Input.action_press(&"sprint")
+	if physical:
+		await _riding_key(KEY_W, true, false)
+		await _riding_key(KEY_SHIFT, true, true)
+	else:
+		Input.action_press(&"move_forward")
+		Input.action_press(&"sprint")
 	await wait_seconds(1.2)
 	assert_eq(_cat.state_machine.current_state_name, &"Gallop")
-	await _tap(&"attack_heavy")
+	if physical:
+		await _riding_key(KEY_K, true, true)
+		assert_true(Input.is_action_pressed(&"sprint"))
+		await _riding_key(KEY_K, false, true)
+		assert_true(Input.is_action_pressed(&"sprint"))
+	else:
+		await _tap(&"attack_heavy")
 	await wait_physics_frames(2)
 	assert_eq(_cat.state_machine.current_state_name, &"Pounce")
 	await wait_seconds(1.0)
@@ -204,8 +237,12 @@ func test_pounce_applies_poise_damage_and_respects_its_cooldown() -> void:
 	assert_gt(_cat.pounce_cooldown_left, 0.0)
 	assert_false(_cat.can_pounce(_dummy), "cooldown refuses a second pounce")
 	await wait_seconds(2.1)
-	Input.action_release(&"sprint")
-	Input.action_release(&"move_forward")
+	if physical:
+		await _riding_key(KEY_SHIFT, false, false)
+		await _riding_key(KEY_W, false, false)
+	else:
+		Input.action_release(&"sprint")
+		Input.action_release(&"move_forward")
 	assert_eq(_cat.pounce_cooldown_left, 0.0, "cooldown elapsed")
 
 

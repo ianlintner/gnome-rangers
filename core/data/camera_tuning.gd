@@ -45,6 +45,12 @@ extends Resource
 @export var lock_on_pitch_degrees: float = -14.0
 ## Extra pull-back (m) while locked on so both the player and target stay framed.
 @export var lock_on_extra_arm: float = 1.2
+## At melee distance orbit the spring arm to see past the ranger, not through them.
+@export_range(0.0, 60.0) var melee_orbit_degrees: float = 58.0
+## Extra downward angle at contact to keep the floor telegraph visible.
+@export_range(0.0, 25.0) var melee_tilt_degrees: float = 18.0
+## Extra height for a tall enemy's windup without changing the saved field of view.
+@export_range(0.0, 2.0) var tall_lock_lift: float = 1.05
 ## Margin (m) the arm keeps from geometry.
 @export var collision_margin: float = 0.2
 

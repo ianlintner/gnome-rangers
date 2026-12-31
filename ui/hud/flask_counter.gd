@@ -3,6 +3,9 @@ extends PanelContainer
 ## Bottom-left Acorn Flask charge counter. Listens to EventBus only.
 
 var _label: Label
+var _gamepad := false
+var _charges: int
+var _capacity: int
 
 
 func _init() -> void:
@@ -31,5 +34,18 @@ func _ready() -> void:
 
 
 func _on_flask_changed(charges: int, max_charges: int) -> void:
-	var glyph: String = ControlsCard.glyphs_for_actions([&"heal"], false)
-	_label.text = "FLASK %d/%d [%s]" % [charges, max_charges, glyph]
+	_charges = charges
+	_capacity = max_charges
+	_refresh()
+
+
+func _input(event: InputEvent) -> void:
+	var pad := ControlsCard.prefers_pad(event, _gamepad)
+	if pad != _gamepad:
+		_gamepad = pad
+		_refresh()
+
+
+func _refresh() -> void:
+	var glyph := ControlsCard.glyphs_for_actions([&"heal"], _gamepad)
+	_label.text = "FLASK %d/%d [%s]" % [_charges, _capacity, glyph]
