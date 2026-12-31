@@ -75,8 +75,8 @@ _data = {
 }
 
 [node name="GoblinSpear" type="CharacterBody3D"]
-collision_layer = 4
-collision_mask = 1
+collision_layer = 516
+collision_mask = 3
 script = ExtResource("1_mob")
 stats = ExtResource("2_stats")
 base_moves = [ExtResource("3_poke"), ExtResource("4_lunge")]
