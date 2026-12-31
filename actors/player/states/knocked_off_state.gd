@@ -18,6 +18,11 @@ func enter(_previous_state_name: StringName = &"") -> void:
 
 
 func physics_update(delta: float) -> void:
+	if player.mount != null:
+		# The last attempt was obstructed. Preserve the impulse until the
+		# rider can safely regain collision, never walk out while attached.
+		player.mount.detach_rider(true, player.knock_off_direction)
+		return
 	player.locomote(Vector3.ZERO, _drag, delta)
 	_remaining -= delta
 	if _remaining <= 0.0:

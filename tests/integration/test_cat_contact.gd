@@ -90,10 +90,10 @@ func test_gallop_keeps_skinned_pads_above_ground_and_makes_contact() -> void:
 	var saddle := sk.find_bone(CatMount.SADDLE_BONE)
 	var blanket := sk.get_node("SaddlePad/Blanket") as MeshInstance3D
 	var pad := sk.get_node("SaddlePad") as BoneAttachment3D
+	var faces := _back_faces(mesh)
 	var high := -INF
 	var bottom := INF
 	var drift := 0.0
-	var loose := 0.0
 	var low: float = INF
 	var contacts: int = 0
 	var peak: float = 0.0
@@ -104,7 +104,11 @@ func test_gallop_keeps_skinned_pads_above_ground_and_makes_contact() -> void:
 		bottom = minf(bottom, socket.y)
 		var anchor := pad.global_position
 		drift = maxf(drift, anchor.distance_to(sk.global_transform * socket))
-		loose = maxf(loose, blanket.global_position.distance_to(anchor))
+		if frame % 5 == 0:
+			assert_true(
+				_fits_back(sk, body, blanket, mesh, faces),
+				"skinned blanket fit at frame %d" % frame
+			)
 		var lowest: float = _lowest_pad(sk, body.skin, mesh, pads)
 		low = minf(low, lowest)
 		peak = maxf(peak, lowest)
@@ -113,10 +117,15 @@ func test_gallop_keeps_skinned_pads_above_ground_and_makes_contact() -> void:
 	assert_gt(low, -0.02, "no buried feet")
 	assert_gt(contacts, 12, "contact, not permanent flight")
 	assert_gt(peak, 0.025, "gallop includes suspension; not a static planted pose")
-	print("gallop saddle travel ", high - bottom, " drift ", drift, " pad offset ", loose)
+	print("gallop saddle travel ", high - bottom, " drift ", drift)
 	assert_gt(high - bottom, 0.015, "saddle follows an animated gallop")
 	assert_lt(drift, 0.005, "pad follows the live socket, not the rest pose")
-	assert_lt(loose, 0.3, "blanket remains fitted during the whole stride")
+	# Negative controls: the socket is still tracked perfectly in both cases.
+	var original := blanket.transform
+	for offset: float in [-0.06, 0.06]:
+		blanket.transform = original.translated_local(Vector3.UP * offset)
+		assert_false(_fits_back(sk, body, blanket, mesh, faces), "sunken or floating pad")
+	blanket.transform = original
 
 
 # Headless has no GPU skinning: apply the actual four skin influences of each pad vertex.
@@ -165,3 +174,90 @@ func test_rider_straddles_the_back_with_boot_room_behind_the_shoulders() -> void
 func _joint(rig: Skeleton3D, bone: String) -> Vector3:
 	var pose := rig.get_bone_global_pose(rig.find_bone(bone))
 	return _cat.to_local(rig.to_global(pose.origin))
+
+
+# Compare the actual blanket and deformed back, not the two attachment origins.
+# Sample crown and flanks between the pommel and cantle in blanket space.
+func _back_faces(mesh: Array) -> PackedInt32Array:
+	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var ids: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
+	var faces := PackedInt32Array()
+	for index: int in range(0, ids.size(), 3):
+		var p := points[ids[index]]
+		if absf(p.x) < 0.26 and p.y > 0.62 and absf(p.z + 0.14) < 0.34:
+			faces.append(ids[index])
+			faces.append(ids[index + 1])
+			faces.append(ids[index + 2])
+	return faces
+
+
+func _back_in_pad_space(
+	sk: Skeleton3D, body: MeshInstance3D, pad: MeshInstance3D, mesh: Array, ids: PackedInt32Array
+) -> PackedVector3Array:
+	var transforms: Array[Transform3D] = []
+	var basis := pad.global_transform.affine_inverse() * sk.global_transform
+	for bind: int in body.skin.get_bind_count():
+		var bone := sk.find_bone(body.skin.get_bind_name(bind))
+		var pose := basis * sk.get_bone_global_pose(bone)
+		transforms.append(pose * body.skin.get_bind_pose(bind))
+	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = mesh[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = mesh[Mesh.ARRAY_WEIGHTS]
+	var seen := PackedByteArray()
+	seen.resize(points.size())
+	var deformed := PackedVector3Array()
+	deformed.resize(points.size())
+	for index: int in ids:
+		if seen[index]:
+			continue
+		seen[index] = 1
+		var pos := Vector3.ZERO
+		for influence: int in 4:
+			var slot := index * 4 + influence
+			pos += weights[slot] * (transforms[bones[slot]] * points[index])
+		deformed[index] = pos
+	return deformed
+
+
+func _surface(points: PackedVector3Array, ids: PackedInt32Array, origin: Vector3) -> float:
+	var high := -INF
+	for j: int in range(0, ids.size(), 3):
+		var a := points[ids[j]]
+		var b := points[ids[j + 1]]
+		var c := points[ids[j + 2]]
+		if origin.x < minf(a.x, minf(b.x, c.x)) or origin.x > maxf(a.x, maxf(b.x, c.x)):
+			continue
+		var hit: Variant = Geometry3D.ray_intersects_triangle(origin, Vector3.DOWN, a, b, c)
+		if hit is Vector3:
+			high = maxf(high, hit.y)
+	return high
+
+
+func _fits_back(
+	sk: Skeleton3D, body: MeshInstance3D, pad: MeshInstance3D, mesh: Array, faces: PackedInt32Array
+) -> bool:
+	var cloth := pad.mesh.surface_get_arrays(0)
+	var back := _back_in_pad_space(sk, body, pad, mesh, faces)
+	# Signed thickness in metres. The raised cantle, centre and pommel sit
+	# above the fur. Both rolled ends and the front hems must tuck into it.
+	# Entries are (x across, z along, expected outer surface minus back).
+	for sample: Vector3 in [
+		Vector3(0.003, -0.100, 0.170),
+		Vector3(-0.105, -0.040, 0.154),
+		Vector3(0.105, -0.040, 0.136),
+		Vector3(0.003, 0.020, 0.112),
+		Vector3(-0.105, 0.080, 0.053),
+		Vector3(0.105, 0.080, 0.039),
+		Vector3(0.003, 0.147, 0.058),
+		Vector3(-0.128, 0.147, -0.065),
+		Vector3(0.128, 0.147, -0.095),
+		Vector3(0.003, 0.179, -0.050),
+		Vector3(0.003, -0.194, -0.020),
+	]:
+		var origin := Vector3(sample.x, 0.5, sample.y)
+		var fur := _surface(back, faces, origin)
+		var tack := _surface(cloth[Mesh.ARRAY_VERTEX], cloth[Mesh.ARRAY_INDEX], origin)
+		var depth := tack - fur
+		if not is_finite(depth) or absf(depth - sample.z) > 0.025 or depth * sample.z <= 0.0:
+			return false
+	return true

@@ -4,7 +4,6 @@ extends RefCounted
 ## cat can move and the saddle follows an animated bone. Only the player
 ## state controls timing; collision stays disabled until a safe release.
 
-const WORLD_MASK: int = 1 << 0
 const FLANK_WIDTH: float = 0.62
 const VAULT_HEIGHT: float = 0.25
 const ARC_SAMPLES: int = 16
@@ -13,6 +12,8 @@ var _skeleton: Skeleton3D
 var _saddle_bone := -1
 var _seat: Vector3
 var _path: Array[Vector3] = []
+var _visited: Array[Vector3] = []
+var _aborting := false
 
 
 func setup(model: Node3D) -> void:
@@ -47,6 +48,8 @@ func begin(cat: CatMount, actor: Player) -> bool:
 		if clear_path(cat, actor, arc):
 			_seat = seat
 			_path = arc
+			_visited.assign([start])
+			_aborting = false
 			return true
 	return false
 
@@ -60,6 +63,31 @@ func climb(seat: Transform3D, progress: float) -> Transform3D:
 	var pose := _path[index].lerp(_path[index + 1], scaled - index)
 	pose += (seat.origin - _seat) * smoothstep(0.0, 1.0, t)
 	return Transform3D(seat.basis, pose)
+
+
+## Keep the verified, actually travelled part of the arc. Never use a
+## future sample as an escape point if dynamic scenery closes in.
+func advance(cat: CatMount, actor: Player, next: Vector3) -> bool:
+	if _aborting or not clear_path(cat, actor, [actor.global_position, next]):
+		_aborting = true
+		return false
+	_visited.append(next)
+	return true
+
+
+## A moving obstacle may now cover the rider, not just the next step. Unwind
+## to the most recent clear pose on the approach side, or wait, non-solid.
+func can_release(cat: CatMount, actor: Player) -> bool:
+	var here := actor.global_position
+	if clear_path(cat, actor, [here]):
+		return true
+	if cat.rider_seated:
+		return false  # Never recall a travelling mount to the old climb site.
+	for i: int in range(_visited.size() - 1, -1, -1):
+		if _sweep(cat, actor, [here, _visited[i]], true):
+			actor.global_position = _visited[i]
+			return true
+	return false
 
 
 ## A normal dismount descends from the rider's actual seat. Fail closed if
@@ -78,6 +106,10 @@ static func landing(cat: CatMount, actor: Player) -> Variant:
 ## Check endpoints as well as continuous segments. cast_motion ignores shapes
 ## that already overlap the start. The ranger capsule stays upright under yaw.
 static func clear_path(cat: CatMount, actor: Player, points: Array[Vector3]) -> bool:
+	return _sweep(cat, actor, points, false)
+
+
+static func _sweep(cat: CatMount, actor: Player, points: Array[Vector3], escaping: bool) -> bool:
 	var body := actor.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if body == null or not body.shape is CapsuleShape3D or points.is_empty():
 		return false
@@ -86,13 +118,16 @@ static func clear_path(cat: CatMount, actor: Player, points: Array[Vector3]) -> 
 	probe.height = maxf(probe.height - 0.002, probe.radius * 2.0)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = probe
-	query.collision_mask = WORLD_MASK
+	query.collision_mask = actor.on_foot_mask()
+	query.exclude = [actor.get_rid()]
 	var space := cat.get_world_3d().direct_space_state
 	var basis := Basis(Vector3.UP, cat.rotation.y)
 	for index: int in points.size():
 		query.transform = Transform3D(basis, points[index]) * body.transform
 		query.motion = Vector3.ZERO
-		if not space.intersect_shape(query, 1).is_empty():
+		# Only a rollback may start inside a body. cast_motion still checks
+		# other obstacles en route; the destination must always be vacant.
+		if (not escaping or index > 0) and not space.intersect_shape(query, 1).is_empty():
 			return false
 		if index + 1 < points.size():
 			query.motion = points[index + 1] - points[index]

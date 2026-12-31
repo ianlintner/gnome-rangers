@@ -178,6 +178,8 @@ func detach_rider(thrown: bool, from_direction: Vector3 = Vector3.ZERO) -> void:
 	if rider == null:
 		return
 	if thrown:
+		if not rider.health.is_dead() and not _boarding.can_release(self, rider):
+			return
 		# Launch from where the rider actually is, including during a climb.
 		var away := Vector3(from_direction.x, 0.0, from_direction.z)
 		away = away.normalized() if away.length() > 0.001 else global_basis.z
@@ -218,12 +220,9 @@ func place_rider(weight: float = 1.0) -> bool:
 	if rider == null:
 		return false
 	var pose := _boarding.climb(seat_transform(), weight)
-	if (
-		not rider_seated
-		and not CatBoarding.clear_path(self, rider, [rider.global_position, pose.origin])
-	):
-		# The reserved path closed. Restore collision without taking the unsafe step.
-		_release_rider(false)
+	if not rider_seated and not _boarding.advance(self, rider, pose.origin):
+		if _boarding.can_release(self, rider):
+			_release_rider(false)
 		return false
 	rider.global_transform = pose
 	return true
