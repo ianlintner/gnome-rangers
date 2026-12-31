@@ -1,4 +1,4 @@
-[gd_scene load_steps=31 format=3]
+[gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://actors/bosses/orc_brute/grukk.gd" id="1_grukk"]
 [ext_resource type="CombatStats" path="res://actors/bosses/orc_brute/grukk_stats.tres" id="2_stats"]
@@ -37,62 +37,6 @@ size = Vector3(0.9, 0.9, 0.9)
 [sub_resource type="BoxShape3D" id="back_shape"]
 size = Vector3(1.8, 1.4, 0.5)
 
-[sub_resource type="Animation" id="anim_idle"]
-resource_name = "idle"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_walk"]
-resource_name = "walk"
-length = 1.0
-loop_mode = 1
-
-[sub_resource type="Animation" id="anim_slam"]
-resource_name = "attack_slam"
-length = 1.53
-
-[sub_resource type="Animation" id="anim_sweep"]
-resource_name = "attack_sweep"
-length = 1.25
-
-[sub_resource type="Animation" id="anim_stomp"]
-resource_name = "attack_stomp"
-length = 1.3
-
-[sub_resource type="Animation" id="anim_grab"]
-resource_name = "attack_grab"
-length = 1.46
-
-[sub_resource type="Animation" id="anim_roar"]
-resource_name = "roar"
-length = 1.5
-
-[sub_resource type="Animation" id="anim_combo"]
-resource_name = "attack_combo"
-length = 0.65
-
-[sub_resource type="Animation" id="anim_leap"]
-resource_name = "attack_leap"
-length = 1.55
-
-[sub_resource type="Animation" id="anim_death"]
-resource_name = "death"
-length = 1.5
-
-[sub_resource type="AnimationLibrary" id="anim_lib"]
-_data = {
-&"idle": SubResource("anim_idle"),
-&"walk": SubResource("anim_walk"),
-&"attack_slam": SubResource("anim_slam"),
-&"attack_sweep": SubResource("anim_sweep"),
-&"attack_stomp": SubResource("anim_stomp"),
-&"attack_grab": SubResource("anim_grab"),
-&"roar": SubResource("anim_roar"),
-&"attack_combo": SubResource("anim_combo"),
-&"attack_leap": SubResource("anim_leap"),
-&"death": SubResource("anim_death")
-}
-
 [node name="Grukk" type="CharacterBody3D"]
 collision_layer = 4
 collision_mask = 1
@@ -113,11 +57,10 @@ shape = SubResource("body_shape")
 [node name="Model" type="Node3D" parent="."]
 
 [node name="GrukkGlb" parent="Model" instance=ExtResource("24_model")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="Model"]
-libraries = {
-"": SubResource("anim_lib")
-}
+root_node = NodePath("../GrukkGlb")
 
 [node name="RimLight" type="OmniLight3D" parent="Model"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.5, 1.2)

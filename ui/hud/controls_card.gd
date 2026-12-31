@@ -23,9 +23,11 @@ const GROUPS: Array = [
 	{"label": "Heavy attack", "actions": [&"attack_heavy"]},
 	{"label": "Aim, then fire (bow)", "actions": [&"aim", &"fire"], "sequence": true},
 	{"label": "Lock on", "actions": [&"lock_on"]},
+	{"label": "Cycle target", "actions": [&"lock_switch_left", &"lock_switch_right"]},
 	{"label": "Rest / interact", "actions": [&"interact"]},
 	{"label": "Whistle for cat", "actions": [&"call_mount"]},
 	{"label": "Mount / dismount", "actions": [&"interact"]},
+	{"label": "Pounce (gallop + lock)", "actions": [&"attack_heavy"]},
 	{"label": "Pause", "actions": [&"pause"]},
 	{"label": "Drink flask", "actions": [&"heal"]},
 ]
@@ -68,6 +70,8 @@ const MOUSE_BUTTON_GLYPHS := {
 	MOUSE_BUTTON_LEFT: "LMB",
 	MOUSE_BUTTON_RIGHT: "RMB",
 	MOUSE_BUTTON_MIDDLE: "MMB",
+	MOUSE_BUTTON_WHEEL_UP: "Wheel up",
+	MOUSE_BUTTON_WHEEL_DOWN: "Wheel down",
 }
 
 @export var dismiss_on_confirm: bool = true
@@ -75,6 +79,9 @@ const MOUSE_BUTTON_GLYPHS := {
 @export var show_dismiss_hint: bool = true
 
 var _rows: Dictionary = {}
+var _overlay := false
+var _pad_first := false
+var _compact: CompactControls
 var _dismissed: bool = false
 
 
@@ -85,7 +92,29 @@ func _ready() -> void:
 	backing.border_color = Palette.IRON_EDGE
 	backing.set_border_width_all(2)
 	backing.set_corner_radius_all(4)
+	backing.content_margin_left = 8
+	backing.content_margin_right = 8
+	backing.content_margin_top = 5
+	backing.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", backing)
+	if _overlay or not dismiss_on_confirm:
+		_compact = CompactControls.new(_pad_first)
+		add_child(_compact)
+		get_viewport().size_changed.connect(_reflow)
+		_reflow()
+
+
+## Keep the most recent intentional input. A captured pointer may warp and a
+## resting analog stick may drift while the player is using the keyboard.
+static func prefers_pad(event: InputEvent, was_pad: bool) -> bool:
+	if event is InputEventJoypadMotion and absf(event.axis_value) > 0.4:
+		return true
+	if event is InputEventJoypadButton and event.pressed:
+		return true
+	if event is InputEventKey or event is InputEventMouseButton:
+		if event.is_pressed():
+			return false
+	return was_pad
 
 
 ## Palette backing at card opacity; tests measure text contrast against this.
@@ -124,8 +153,8 @@ func _build() -> void:
 	var grid := GridContainer.new()
 	grid.name = "Glyphs"
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 2)
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 1)
 	column.add_child(grid)
 
 	for header_text: String in ["ACTION", "KB / MOUSE", "GAMEPAD"]:
@@ -136,7 +165,7 @@ func _build() -> void:
 		var keyboard: String = glyphs_for_group(group, false)
 		var gamepad: String = glyphs_for_group(group, true)
 		grid.add_child(_label(String(group["label"]), BODY_SIZE, Palette.CANOPY_HAZE))
-		grid.add_child(_label(keyboard, BODY_SIZE, Palette.RIM_LIGHT))
+		grid.add_child(_label(short_bindings(keyboard), BODY_SIZE, Palette.RIM_LIGHT))
 		grid.add_child(_label(gamepad, BODY_SIZE, Palette.BLANKET_OCHRE))
 		for action: StringName in actions:
 			# Actions shared by two rows (interact: rest and mount) keep the first row.
@@ -226,17 +255,42 @@ static func _glyph_for_event(event: InputEvent, gamepad: bool) -> String:
 	return ""
 
 
-## Places the card as a top-left overlay under the bars, clear of the bottom-centre
-## prompt and boss bar at 1280x720.
-func layout_as_hud_overlay() -> void:
-	anchor_left = 0.0
-	anchor_right = 0.0
-	anchor_top = 0.0
-	anchor_bottom = 0.0
-	offset_left = 24.0
-	offset_top = 112.0
-	offset_right = 570.0
-	offset_bottom = 556.0
+## Collapse only these exact default combinations; never mask a remapped key.
+static func short_bindings(keys: String) -> String:
+	match keys:
+		"MOUSE / Up / Down / Left / Right":
+			return "MOUSE / Arrows"
+		"Z / Wheel up / X / Wheel down":
+			return "Z / X or Wheel"
+		"Wheel up / Wheel down":
+			return "Wheel up/down"
+		"W / S / A / D":
+			return "WASD"
+	return keys
+
+
+func layout_as_hud_overlay(pad_first := false) -> void:
+	_overlay = true
+	_pad_first = pad_first
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
+
+
+func _reflow() -> void:
+	var view := get_viewport_rect().size
+	var small := _overlay or view.x < 720 or view.y < 620
+	var rows := get_node("Rows") as Control
+	rows.visible = not small
+	_compact.visible = small
+	if _overlay:
+		var bounds := _compact.quick_help(view)
+		position = bounds.position
+		size = bounds.size
+	elif small:
+		_compact.reference(view)
+	else:
+		var points := 20 if view.y >= 700 else 18
+		for child: Label in rows.get_node("Glyphs").get_children():
+			child.add_theme_font_size_override("font_size", points)
 
 
 ## Places the card as the right-hand page of a MenuScreen.
