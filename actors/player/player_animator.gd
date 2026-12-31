@@ -33,6 +33,8 @@ const SEATED_NODES: Dictionary = {RIDE: &"idle", &"KnockedOff": &"hit_react"}
 const NEXT_CUT: Dictionary = {
 	&"attack_light_1": &"attack_light_2", &"attack_light_2": &"attack_light_3"
 }
+const BOW_NODES: Array[StringName] = [&"BowAim", &"BowDraw", &"BowRelease"]
+const LEGACY: Dictionary = {&"Backstep": &"Dodge", &"BowDraw": &"BowAim", &"BowRelease": &"BowAim"}
 const SEATED_LIBRARY: StringName = &"rider"
 
 var tree: AnimationTree = null
@@ -47,6 +49,9 @@ var _visual: Node3D
 var _visual_rest: Vector3
 var _gear: RangerGear
 var _library: AnimationLibrary
+var _motion: RangerMotion
+var _releasing := false
+var _stow_after_shot: StringName = &""
 
 
 ## Builds the tree under `model` from its AnimationPlayer. Safe with few or no clips.
@@ -75,18 +80,20 @@ func setup(
 		_gear = RangerGear.new()
 		player.get_node(player.root_node).add_child(_gear)
 		_gear.setup(rig)
-		RangerMotion.new().install(player, stats, moves, bow)
+		_motion = RangerMotion.new()
+		_motion.install(player, stats, moves, bow)
 		_library = player.get_animation_library(&"ranger")
 	var root := AnimationNodeStateMachine.new()
 	root.add_node(LOCOMOTION, _build_locomotion(player, stats))
 	_nodes[LOCOMOTION] = true
 	for node_name: StringName in NODE_CLIPS:
 		if player.has_animation(NODE_CLIPS[node_name]):
-			var clip := _clip(NODE_CLIPS[node_name])
-			if _gear != null and node_name in [&"BowDraw", &"BowRelease"]:
-				_add_node(root, node_name, _bow_overlay(player, stats, clip))
-			else:
-				_add_node(root, node_name, clip)
+			_add_node(root, node_name, _clip(NODE_CLIPS[node_name]))
+	if player.has_animation(&"ranger/bow_draw"):
+		_add_node(root, &"Archery", _bow_overlay(player, _build_locomotion(player, stats, true)))
+		if seated != &"":
+			var ride := _build_seated(player, &"idle", seated)
+			_add_node(root, &"MountedArchery", _bow_overlay(player, ride))
 	if player.has_animation(&"ranger/backstep"):
 		_add_node(root, &"Backstep", _clip(&"backstep"))
 	# Carry a buffered combo through the previous follow-through instead of
@@ -111,10 +118,13 @@ func setup(
 	if _gear != null:
 		# Follow every physics sample, even when several ticks precede a render.
 		tree.mixer_applied.connect(_gear.follow_hands)
+		tree.animation_finished.connect(_on_clip_finished)
 	tree.active = true
-	for node_name: StringName in [RIDE, &"KnockedOff", &"BowDraw", &"BowRelease"]:
+	for node_name: StringName in [RIDE, &"KnockedOff", &"Archery", &"MountedArchery"]:
 		if _nodes.has(node_name) and root.get_node(node_name) is AnimationNodeBlendTree:
 			tree.set("parameters/%s/blend/blend_amount" % node_name, 1.0)
+	if _nodes.has(&"MountedArchery"):
+		tree.set("parameters/MountedArchery/base/blend/blend_amount", 1.0)
 	_playback = tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
 	_playback.start(LOCOMOTION)
 
@@ -134,16 +144,50 @@ func set_velocity(local: Vector3) -> void:
 		# BlendSpace2D axes: x = strafe right, y = forward speed, both as a fraction of sprint.
 		var speed := Vector2(local.x, -local.z) / _top_speed
 		tree.set("parameters/Locomotion/blend_position", speed)
-		if _gear != null:
-			tree.set("parameters/BowDraw/base/blend_position", speed)
-			tree.set("parameters/BowRelease/base/blend_position", speed)
+		if _nodes.has(&"Archery"):
+			tree.set("parameters/Archery/base/blend_position", speed)
+
+
+## Only switch the upper layer. Restarting the locomotion base at release
+## resets the pelvis under the archer and teleports both hands.
+func play_bow(action: StringName, mounted: bool, ratio: float = 0.0) -> void:
+	var stance := &"MountedArchery" if mounted else &"Archery"
+	if not _nodes.has(stance):
+		play_for_state(RIDE if mounted else action)
+		return
+	_stow_after_shot = &""
+	if action == &"BowAim" and _releasing and current_node() == stance:
+		return  # re-entering during the same loose; it ends at the nock pose
+	_releasing = action == &"BowRelease"
+	if _releasing:
+		_motion.prepare_release(ratio)
+	if current_node() != stance:
+		_playback.start(stance)
+	var path := "parameters/%s/overlay/playback" % stance
+	var arms := tree.get(path) as AnimationNodeStateMachinePlayback
+	arms.start(action)
+	_gear.show_for(action, mounted)
+
+
+func _on_clip_finished(clip: StringName) -> void:
+	if clip == &"ranger/bow_release" and _releasing:
+		_releasing = false
+		if _stow_after_shot != &"":
+			play_for_state(_stow_after_shot)
 
 
 ## Plays the node for a player state; a state without a node plays `Locomotion` and logs
 ## one warning when it is a clip that is missing.
-func play_for_state(target: StringName) -> void:
+func play_for_state(target: StringName, finish_shot: bool = false) -> void:
+	if finish_shot and _releasing:
+		_stow_after_shot = target
+		return
+	_releasing = false
+	_stow_after_shot = &""
 	if _playback == null:
 		return
+	if not _nodes.has(target) and LEGACY.has(target):
+		target = LEGACY[target]
 	if not _nodes.has(target):
 		if target != LOCOMOTION:
 			_warn_once("no animation node '%s'; playing Locomotion" % target)
@@ -153,17 +197,23 @@ func play_for_state(target: StringName) -> void:
 	var current: StringName = _playback.get_current_node()
 	if current == target:
 		return
-	if current == LOCOMOTION:
+	# Travel via Locomotion defers the first sample by a tick and resets
+	# the weapon rotation in between. A tap can already be over by then.
+	if current == LOCOMOTION and target != &"HeavyCharge":
 		_playback.travel(target)
 	else:
 		_playback.start(target)  # one-shot nodes have no authored exits
 
 
 ## Starts the clip node `node_name` right away (attack clips requested by the runner).
-func play_clip(node_name: StringName) -> void:
+func play_clip(node_name: StringName, charge: float = 0.0) -> void:
 	if _playback == null or node_name.is_empty():
 		return
 	if _nodes.has(node_name):
+		_releasing = false
+		_stow_after_shot = &""
+		if node_name == &"attack_heavy" and _motion != null:
+			_motion.prepare_swing(charge)
 		if _gear != null:
 			_gear.show_for(node_name)
 		if NEXT_CUT.get(current_node(), &"") == node_name:
@@ -201,7 +251,9 @@ func _warn_once(message: String) -> void:
 	push_warning("PlayerAnimator: %s" % message)
 
 
-func _build_locomotion(player: AnimationPlayer, stats: CharacterStats) -> AnimationNodeBlendSpace2D:
+func _build_locomotion(
+	player: AnimationPlayer, stats: CharacterStats, aiming: bool = false
+) -> AnimationNodeBlendSpace2D:
 	var space := AnimationNodeBlendSpace2D.new()
 	space.min_space = Vector2(-1, -1)
 	space.max_space = Vector2(1, 1)
@@ -216,7 +268,10 @@ func _build_locomotion(player: AnimationPlayer, stats: CharacterStats) -> Animat
 	for point: Array in points:
 		if player.has_animation(point[0]):
 			space.add_blend_point(
-				_clip(point[0]), Vector2(0, float(point[1]) / _top_speed), -1, point[0]
+				_clip(&"stance" if aiming and point[0] == &"idle" else point[0]),
+				Vector2(0, float(point[1]) / _top_speed),
+				-1,
+				point[0]
 			)
 	if player.has_animation(&"walk"):
 		# Strafing and backing up play the walk at move-speed pace.
@@ -231,13 +286,11 @@ func _build_locomotion(player: AnimationPlayer, stats: CharacterStats) -> Animat
 	return space
 
 
-func _bow_overlay(
-	player: AnimationPlayer, stats: CharacterStats, bow: AnimationNodeAnimation
-) -> AnimationNodeBlendTree:
+func _bow_overlay(player: AnimationPlayer, base: AnimationRootNode) -> AnimationNodeBlendTree:
 	var rig := _find_skeleton(player)
 	var spine := rig.find_bone(&"Spine")
 	var upper: Array[NodePath] = []
-	var take := player.get_animation(bow.animation)
+	var take := player.get_animation(&"ranger/bow_draw")
 	for track: int in take.get_track_count():
 		var path := take.track_get_path(track)
 		var bone := rig.find_bone(path.get_subname(0))
@@ -245,7 +298,10 @@ func _bow_overlay(
 			bone = rig.get_bone_parent(bone)
 		if bone == spine:
 			upper.append(path)
-	return _overlay(_build_locomotion(player, stats), bow, upper)
+	var arms := AnimationNodeStateMachine.new()
+	for action: StringName in BOW_NODES:
+		arms.add_node(action, _clip(NODE_CLIPS[action]))
+	return _overlay(base, arms, upper)
 
 
 func _build_seated(

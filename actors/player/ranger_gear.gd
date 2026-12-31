@@ -33,10 +33,16 @@ func setup(rig: Skeleton3D) -> void:
 		_strings.append(_rod(bow, Vector3.ZERO, Vector3.UP, 0.004, Palette.RIM_LIGHT))
 
 
-func show_for(state: StringName) -> void:
+func show_for(state: StringName, mounted: bool = false) -> void:
+	if state == &"HeavyCharge" and not sword.visible:
+		sword.quaternion = RangerMotion.blade_rotation(RangerMotion.GUARD)
 	sword.visible = state == &"HeavyCharge" or state in RangerMotion.CUTS
 	_drawing = state == &"BowDraw"
-	bow.visible = _drawing or state == &"BowRelease"
+	bow.visible = _drawing or state in [&"BowAim", &"BowRelease"]
+	if bow.visible:
+		# Cant the lower limb out past the rider's knee and the cat's ears.
+		bow.rotation.z = deg_to_rad(-42) if mounted else 0.0
+	follow_hands()
 
 
 func _palm(side: String) -> Vector3:
@@ -52,7 +58,7 @@ func follow_hands() -> void:
 		bow.position = _palm("Left")
 		var nock := Vector3(0, 0, -0.16)
 		if _drawing:
-			var pull := _palm("Right") - bow.position
+			var pull := bow.basis.inverse() * (_palm("Right") - bow.position)
 			if pull.z < nock.z:
 				nock = pull
 		for i: int in _strings.size():

@@ -21,6 +21,8 @@ const ARC: Dictionary = {
 }
 const GUARD := Vector2(-37, 31)
 
+var _charge_seconds: float
+var _follow: Animation
 var _player: AnimationPlayer
 var _idle: Animation
 var _library := AnimationLibrary.new()
@@ -84,6 +86,7 @@ func _attack(attack: AttackData) -> void:
 	var arc: Array = ARC[key]
 	var heavy: bool = key == &"attack_heavy"
 	if heavy:
+		_charge_seconds = attack.charge_time_max
 		var hold := _cut(key, [Vector2(0, -1), Vector2(0.22, take.x)])
 		_sword(hold, [0.0, hold.length], [GUARD, arc[0]])
 		_library.add_animation(&"charge", hold)
@@ -115,27 +118,73 @@ func _sword(clip: Animation, times: Array, angles: Array) -> void:
 	var track := clip.add_track(Animation.TYPE_ROTATION_3D)
 	clip.track_set_path(track, ^"RangerGear/Sword")
 	for i: int in times.size():
-		var angle: Vector2 = angles[i]
-		var rotation := (
-			Quaternion(Vector3.UP, deg_to_rad(angle.x))
-			* Quaternion(Vector3.RIGHT, deg_to_rad(-angle.y))
-		)
-		clip.rotation_track_insert_key(track, times[i], rotation)
+		clip.rotation_track_insert_key(track, times[i], blade_rotation(angles[i]))
+
+
+static func blade_rotation(angle: Vector2) -> Quaternion:
+	return (
+		Quaternion(Vector3.UP, deg_to_rad(angle.x))
+		* Quaternion(Vector3.RIGHT, deg_to_rad(-angle.y))
+	)
+
+
+## Both clips are cut from the same take, with the same track layout (blade
+## included). Only change the first key on this ranger's private swing.
+func prepare_swing(charge: float) -> void:
+	if not _library.has_animation(&"charge"):
+		return
+	var hold := _library.get_animation(&"charge")
+	var swing := _library.get_animation(&"attack_heavy")
+	var time := minf(charge * _charge_seconds, hold.length)
+	for track: int in swing.get_track_count():
+		if hold.track_get_type(track) == Animation.TYPE_POSITION_3D:
+			swing.track_set_key_value(track, 0, hold.position_track_interpolate(track, time))
+		else:
+			swing.track_set_key_value(track, 0, hold.rotation_track_interpolate(track, time))
 
 
 func _archery(bow: BowData) -> void:
-	# Archery Shot includes the reach into the quiver, nock, sideways aim and loose.
-	# Play only the draw, holding its last key until BowComponent actually fires.
+	# Don't let the long look-around in idle turn the bow away from the target.
+	_library.add_animation(&"stance", _cut(&"idle", [Vector2(0, 1.05), Vector2(1, 1.05)]))
 	var draw: float = bow.draw_time_full
 	var loose: float = bow.nock_time
+	var nock := 2.05
+	_library.add_animation(&"bow_aim", _cut(&"bow_draw", [Vector2(0, nock), Vector2(loose, nock)]))
 	_library.add_animation(
 		&"bow_draw",
-		_cut(&"bow_draw", [Vector2(0, 1.72), Vector2(draw * 0.35, 2.18), Vector2(draw, 3.25)])
+		_cut(&"bow_draw", [Vector2(0, nock), Vector2(draw * 0.35, 2.40), Vector2(draw, 3.25)])
 	)
+	# Recoil, return to the nock, then settle just before the next draw.
+	_follow = _cut(&"bow_draw", [Vector2(0, 4.35), Vector2(loose, nock)])
 	_library.add_animation(
 		&"bow_release",
-		_cut(&"bow_draw", [Vector2(0, 3.25), Vector2(loose * 0.20, 3.98), Vector2(loose, 1.72)])
+		_cut(
+			&"bow_draw",
+			[
+				Vector2(0, 3.25),
+				Vector2(loose * 0.20, 3.25),
+				Vector2(loose * 0.40, nock),
+				Vector2(loose * 0.90, nock)
+			]
+		)
 	)
+
+
+## Transfer the take's follow-through relative to the pose actually drawn.
+## A quick shot recoils without first yanking the string back to the cheek.
+func prepare_release(ratio: float) -> void:
+	var draw := _library.get_animation(&"bow_draw")
+	var release := _library.get_animation(&"bow_release")
+	for track: int in draw.get_track_count():
+		if draw.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
+		var held := draw.rotation_track_interpolate(track, ratio * draw.length)
+		var full := draw.rotation_track_interpolate(track, draw.length)
+		var recoil := full.inverse() * _follow.rotation_track_interpolate(track, 0.0)
+		release.track_set_key_value(track, 0, held)
+		release.track_set_key_value(
+			track, 1, held * Quaternion.IDENTITY.slerp(recoil, lerpf(0.45, 0.78, ratio))
+		)
 
 
 ## Each marker pairs destination seconds with a source pose (-1 = idle).

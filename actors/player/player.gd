@@ -297,14 +297,23 @@ func _on_state_changed(_from_name: StringName, to_name: StringName) -> void:
 		flask.cancel_sip()
 	if to_name == &"AttackLight":
 		return  # the attack runner requests the attack clip itself
+	if to_name in [&"Aim", &"MountedAim"]:
+		# begin_draw() runs on entry and emits only on success. A refused draw
+		# waits at the nock pose; the eventual signal starts the real draw.
+		if not bow.drawing:
+			animator.play_bow(&"BowAim", to_name == &"MountedAim")
+		return
 	if to_name == &"Dodge" and get_move_direction().is_zero_approx():
 		animator.play_for_state(&"Backstep")
 	else:
-		animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION))
+		# Let a fired shot settle through a brief aim-button release, but
+		# never defer an interrupt, dismount or other action.
+		var finish_shot := to_name in [&"Idle", &"Move", &"Mounted"]
+		animator.play_for_state(ANIM_NODES.get(to_name, PlayerAnimator.LOCOMOTION), finish_shot)
 
 
 func _on_attack_animation(animation_name: StringName) -> void:
-	animator.play_clip(animation_name)
+	animator.play_clip(animation_name, melee.charge_ratio)
 
 
 func _on_stamina_changed(current: float, maximum: float) -> void:
@@ -327,11 +336,13 @@ func _on_damaged(info: DamageInfo) -> void:
 
 
 func _on_draw_changed(ratio: float) -> void:
-	if ratio == 0.0 and state_machine.current_state_name == &"Aim":
-		animator.play_for_state(&"BowDraw")
+	var state := state_machine.current_state_name
+	if ratio == 0.0 and state in [&"Aim", &"MountedAim"]:
+		animator.play_bow(&"BowDraw", state == &"MountedAim")
 	EventBus.bow_draw_changed.emit(ratio)
 
 
-func _on_bow_fired(_arrow: Arrow, _ratio: float) -> void:
-	if state_machine.current_state_name == &"Aim":
-		animator.play_for_state(&"BowRelease")
+func _on_bow_fired(_arrow: Arrow, ratio: float) -> void:
+	var state := state_machine.current_state_name
+	if state in [&"Aim", &"MountedAim"]:
+		animator.play_bow(&"BowRelease", state == &"MountedAim", ratio)

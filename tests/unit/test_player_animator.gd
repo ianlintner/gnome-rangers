@@ -141,3 +141,32 @@ func test_no_clips_and_no_player_do_not_crash() -> void:
 	bare.play_for_state(&"Dodge")
 	assert_eq(bare.current_node(), &"")
 	assert_eq(bare.warnings_logged, 1)
+
+
+func test_partial_rig_uses_available_legacy_clips_before_locomotion() -> void:
+	var animator := PlayerAnimator.new()
+	add_child_autofree(animator)
+	# A legacy rig with Dodge and BowAim clips only: no backstep, no bow_draw, no skeleton.
+	var model := _stripped_model([&"idle", &"dodge_roll", &"bow_aim"])
+	var marker := Node3D.new()
+	marker.name = "Marker"
+	model.add_child(marker)
+	var clips := model.get_node("AnimationPlayer") as AnimationPlayer
+	for clip: StringName in [&"dodge_roll", &"bow_aim"]:
+		var take := clips.get_animation(clip)
+		var track := take.add_track(Animation.TYPE_POSITION_3D)
+		take.track_set_path(track, ^"Marker")
+		take.position_track_insert_key(track, 0, Vector3.UP if clip == &"bow_aim" else Vector3.BACK)
+	animator.setup(model, _stats)
+	await wait_physics_frames(2)
+	assert_true(animator.has_node_for(&"Dodge"), "Dodge clip present")
+	animator.play_for_state(&"Backstep")
+	await wait_physics_frames(2)
+	assert_eq(animator.current_node(), &"Dodge", "Backstep falls back to Dodge")
+	assert_eq(marker.position, Vector3.BACK)
+	assert_eq(animator.warnings_logged, 0, "a usable fallback is not a warning")
+	animator.play_for_state(&"BowDraw")
+	await wait_physics_frames(2)
+	assert_eq(animator.current_node(), &"BowAim", "BowDraw falls back to BowAim")
+	assert_eq(animator.warnings_logged, 0)
+	assert_eq(marker.position, Vector3.UP)
