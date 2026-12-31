@@ -1,55 +1,102 @@
 class_name CatBoarding
 extends RefCounted
-## The player's states own timing and the seated animation. Move the rider through the
-## open flank instead of interpolating through the cat's head, or landing through a wall.
+## Reserve a climb around a free flank, then check each live step too. The
+## cat can move and the saddle follows an animated bone. Only the player
+## state controls timing; collision stays disabled until a safe release.
 
 const WORLD_MASK: int = 1 << 0
-const FLOOR_CLEARANCE: float = 0.035
 const FLANK_WIDTH: float = 0.62
 const VAULT_HEIGHT: float = 0.25
+const ARC_SAMPLES: int = 16
 
-var _start: Transform3D
-var _flank: float
-
-
-func begin(cat: CatMount, actor: Player) -> void:
-	_start = actor.global_transform
-	var local := cat.to_local(_start.origin)
-	_flank = -1.0 if local.x < 0.0 else 1.0
-	if not _clear(cat, actor, Vector3.RIGHT * _flank * FLANK_WIDTH):
-		_flank = -_flank
+var _skeleton: Skeleton3D
+var _saddle_bone := -1
+var _seat: Vector3
+var _path: Array[Vector3] = []
 
 
-func climb(cat: CatMount, seat: Transform3D, progress: float) -> Transform3D:
-	if progress >= 1.0:
+func setup(model: Node3D) -> void:
+	_skeleton = model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if _skeleton != null:
+		_saddle_bone = _skeleton.find_bone(CatMount.SADDLE_BONE)
+	if _saddle_bone == -1:
+		push_warning("CatMount: no saddle bone; seating the rider at the fallback height")
+
+
+func seat_transform(cat: CatMount) -> Transform3D:
+	var facing := Basis(Vector3.UP, cat.rotation.y)
+	var anchor := cat.global_position + Vector3.UP * cat.stats.fallback_seat_height
+	if _saddle_bone != -1:
+		# Read this tick's bone pose directly, not a deferred attachment update.
+		anchor = _skeleton.global_transform * _skeleton.get_bone_global_pose(_saddle_bone).origin
+	return Transform3D(facing, anchor + facing * cat.stats.rider_offset)
+
+
+func begin(cat: CatMount, actor: Player) -> bool:
+	var seat := cat.seat_transform().origin
+	var start := actor.global_position
+	var local := cat.to_local(start)
+	var preferred := -1.0 if local.x < 0.0 else 1.0
+	var width := maxf(FLANK_WIDTH - absf(local.x) * 0.5, 0.0)
+	for flank: float in [preferred, -preferred]:
+		var offset := Vector3.UP * VAULT_HEIGHT + cat.global_basis.x * width * flank
+		var arc: Array[Vector3] = []
+		for index: int in ARC_SAMPLES + 1:
+			var t := float(index) / ARC_SAMPLES
+			arc.append(start.lerp(seat, smoothstep(0.0, 1.0, t)) + sin(PI * t) * offset)
+		if clear_path(cat, actor, arc):
+			_seat = seat
+			_path = arc
+			return true
+	return false
+
+
+func climb(seat: Transform3D, progress: float) -> Transform3D:
+	if progress >= 1.0 or _path.is_empty():
 		return seat
-	var weight := smoothstep(0.0, 1.0, progress)
-	var pose := _start.interpolate_with(seat, weight)
-	var arc := sin(PI * weight)
-	# Coming from the front or rear needs a wider arc than starting beside the saddle.
-	var width := maxf(FLANK_WIDTH - absf(cat.to_local(_start.origin).x) * 0.5, 0.0)
-	pose.origin += arc * (Vector3.UP * VAULT_HEIGHT + cat.global_basis.x * width * _flank)
-	return pose
+	var t := clampf(progress, 0.0, 1.0)
+	var scaled := t * ARC_SAMPLES
+	var index := mini(int(scaled), ARC_SAMPLES - 1)
+	var pose := _path[index].lerp(_path[index + 1], scaled - index)
+	pose += (seat.origin - _seat) * smoothstep(0.0, 1.0, t)
+	return Transform3D(seat.basis, pose)
 
 
-static func landing(cat: CatMount, actor: Player) -> Vector3:
+## A normal dismount descends from the rider's actual seat. Fail closed if
+## blocked on all four sides; a forced knock-off is a separate physics move.
+static func landing(cat: CatMount, actor: Player) -> Variant:
 	var offset := cat.stats.dismount_offset
 	var opposite := Vector3(-offset.x, offset.y, offset.z)
 	var back := Vector3.BACK * offset.length()
 	for step: Vector3 in [offset, opposite, back, -back]:
-		if _clear(cat, actor, step):
-			return cat.to_global(step)
-	# No clear exit. Return control over the cat's own footprint rather than through scenery.
-	return cat.global_position
+		var candidate := cat.to_global(step)
+		if clear_path(cat, actor, [actor.global_position, candidate]):
+			return candidate
+	return null
 
 
-static func _clear(cat: CatMount, actor: Player, step: Vector3) -> bool:
-	var capsule := actor.get_node("CollisionShape3D") as CollisionShape3D
-	var cast := PhysicsShapeQueryParameters3D.new()
-	cast.shape = capsule.shape
-	cast.collision_mask = WORLD_MASK
-	cast.transform = cat.global_transform * capsule.transform
-	cast.transform.origin.y += FLOOR_CLEARANCE
-	cast.motion = cat.global_basis * step
+## Check endpoints as well as continuous segments. cast_motion ignores shapes
+## that already overlap the start. The ranger capsule stays upright under yaw.
+static func clear_path(cat: CatMount, actor: Player, points: Array[Vector3]) -> bool:
+	var body := actor.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if body == null or not body.shape is CapsuleShape3D or points.is_empty():
+		return false
+	var probe := body.shape.duplicate() as CapsuleShape3D
+	# Allow floor contact without losing lateral clearance or stepping over lips.
+	probe.height = maxf(probe.height - 0.002, probe.radius * 2.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.collision_mask = WORLD_MASK
 	var space := cat.get_world_3d().direct_space_state
-	return space.cast_motion(cast)[0] >= 1.0
+	var basis := Basis(Vector3.UP, cat.rotation.y)
+	for index: int in points.size():
+		query.transform = Transform3D(basis, points[index]) * body.transform
+		query.motion = Vector3.ZERO
+		if not space.intersect_shape(query, 1).is_empty():
+			return false
+		if index + 1 < points.size():
+			query.motion = points[index + 1] - points[index]
+			var fractions := space.cast_motion(query)
+			if fractions.is_empty() or fractions[0] < 1.0:
+				return false
+	return true

@@ -15,7 +15,9 @@ func physics_update(delta: float) -> void:
 		return
 	_elapsed += delta
 	var duration: float = maxf(cat.stats.mount_duration, 0.01)
-	cat.place_rider(clampf(_elapsed / duration, 0.0, 1.0))
+	if not cat.place_rider(clampf(_elapsed / duration, 0.0, 1.0)):
+		state_machine.transition_to(&"Idle")
+		return
 	if _elapsed >= duration:
 		cat.finish_mounting()
 		state_machine.transition_to(&"Mounted")

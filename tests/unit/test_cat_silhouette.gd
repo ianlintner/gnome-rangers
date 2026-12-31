@@ -1,5 +1,5 @@
 extends GutTest
-## Inset ears, curled tail and fitted saddle on the cat mount.
+## Inset ears, curled tail, fitted saddle and rendered fur/eye markings on the cat mount.
 
 var _cat: CatMount
 
@@ -85,3 +85,41 @@ func test_pad_follows_the_socket_and_repeated_setup_does_not_raise_it_again() ->
 	assert_not_null((pad.get_node("Blanket") as MeshInstance3D).mesh)
 	assert_true(socket.is_equal_approx(skeleton.get_bone_global_pose(saddle).origin))
 	assert_true(skeleton.get_node("TailCurl").get_parent() == skeleton)
+
+
+func test_body_fur_keeps_the_source_atlas_for_eyes_and_markings() -> void:
+	var ears := _ears()
+	var body: MeshInstance3D = null
+	for node: Node in _cat.model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if ears.has(mesh) or mesh.mesh == null:
+			continue
+		if mesh.get_active_material(0) is ShaderMaterial:
+			body = mesh
+			break
+	assert_not_null(body, "the skinned body mesh exists")
+	var fur := body.get_active_material(0) as ShaderMaterial
+	assert_not_null(fur, "body fur is the atlas shader")
+	var plain: Variant = fur.get_shader_parameter("plain_fur")
+	assert_true(plain != true, "body fur samples the atlas (plain_fur defaults false)")
+	var atlas := fur.get_shader_parameter("albedo") as Texture2D
+	assert_not_null(atlas, "atlas is bound; eyes and straps are not a flat tint")
+	assert_gt(atlas.get_width(), 0, "the atlas texture has pixels")
+	for ear: Node in _ears():
+		var mat := (ear as MeshInstance3D).material_override as ShaderMaterial
+		assert_true(mat.get_shader_parameter("plain_fur"), "%s opts out of the atlas" % ear.name)
+
+
+func test_saddle_pad_sits_above_the_spine_at_the_riding_socket() -> void:
+	var skeleton: Skeleton3D = _skeleton()
+	var saddle: int = skeleton.find_bone(CatMount.SADDLE_BONE)
+	var parent: int = skeleton.get_bone_parent(saddle)
+	assert_ne(saddle, -1)
+	assert_ne(parent, -1)
+	var pad := skeleton.get_node("SaddlePad") as BoneAttachment3D
+	var blanket := pad.get_node("Blanket") as MeshInstance3D
+	var socket := skeleton.get_bone_global_rest(saddle).origin
+	var parent_rest := skeleton.get_bone_global_rest(parent).origin
+	assert_gt(socket.y, parent_rest.y, "socket sits above its parent spine joint")
+	assert_lt(socket.z, parent_rest.z + 0.2, "socket sits behind the parent joint")
+	assert_lt(blanket.global_transform.origin.distance_to(pad.global_transform.origin), 0.3)

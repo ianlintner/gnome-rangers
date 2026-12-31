@@ -87,11 +87,24 @@ func test_gallop_keeps_skinned_pads_above_ground_and_makes_contact() -> void:
 	for index: int in points.size():
 		if points[index].y < 0.04 and points[index].z >= -0.55:
 			pads.append(index)
+	var saddle := sk.find_bone(CatMount.SADDLE_BONE)
+	var blanket := sk.get_node("SaddlePad/Blanket") as MeshInstance3D
+	var pad := sk.get_node("SaddlePad") as BoneAttachment3D
+	var high := -INF
+	var bottom := INF
+	var drift := 0.0
+	var loose := 0.0
 	var low: float = INF
 	var contacts: int = 0
 	var peak: float = 0.0
 	for frame: int in 40:
 		await wait_physics_frames(1)
+		var socket := sk.get_bone_global_pose(saddle).origin
+		high = maxf(high, socket.y)
+		bottom = minf(bottom, socket.y)
+		var anchor := pad.global_position
+		drift = maxf(drift, anchor.distance_to(sk.global_transform * socket))
+		loose = maxf(loose, blanket.global_position.distance_to(anchor))
 		var lowest: float = _lowest_pad(sk, body.skin, mesh, pads)
 		low = minf(low, lowest)
 		peak = maxf(peak, lowest)
@@ -100,6 +113,10 @@ func test_gallop_keeps_skinned_pads_above_ground_and_makes_contact() -> void:
 	assert_gt(low, -0.02, "no buried feet")
 	assert_gt(contacts, 12, "contact, not permanent flight")
 	assert_gt(peak, 0.025, "gallop includes suspension; not a static planted pose")
+	print("gallop saddle travel ", high - bottom, " drift ", drift, " pad offset ", loose)
+	assert_gt(high - bottom, 0.015, "saddle follows an animated gallop")
+	assert_lt(drift, 0.005, "pad follows the live socket, not the rest pose")
+	assert_lt(loose, 0.3, "blanket remains fitted during the whole stride")
 
 
 # Headless has no GPU skinning: apply the actual four skin influences of each pad vertex.
