@@ -205,11 +205,18 @@ func test_switching_opponents_rotates_control_heading_without_a_camera_cut() -> 
 	await wait_physics_frames(72)
 	assert_almost_eq(-_rig.get_flat_basis().z, Vector3.LEFT, Vector3.ONE * 0.01)
 	assert_lt(_project(_ranger, 1.0).x, _project(other, 1.0).x)
+	# Locked movement faces the opponent, but free look takes over the visible ray.
+	var view := _eye.get_camera_transform()
+	var heading := -view.basis.z.slide(Vector3.UP).normalized()
 	EventBus.lock_on_changed.emit(null)
+	_check_neutral_ray()
+	assert_lt(view.origin.distance_to(_eye.get_camera_transform().origin), 0.76)
+	assert_almost_eq(-_rig.get_flat_basis().z, heading, Vector3.ONE * 0.001)
 	await wait_physics_frames(64)
 	assert_almost_eq(_arm.rotation.y, 0.0, 0.001)
 	assert_almost_eq(_eye.rotation.y, 0.0, 0.001)
-	assert_almost_eq(-_rig.get_flat_basis().z, Vector3.LEFT, Vector3.ONE * 0.01)
+	assert_almost_eq(-_rig.get_flat_basis().z, heading, Vector3.ONE * 0.001)
+	assert_gt(view.basis.z.dot(_eye.get_camera_transform().basis.z), 0.99999)
 
 
 func _check_neutral_ray() -> void:
@@ -311,3 +318,32 @@ func test_freed_opponent_leaves_the_camera_facing_the_fight() -> void:
 	_check_neutral_ray()
 	assert_gt(front.dot(-_eye.global_basis.z), 0.9999)
 	assert_almost_eq(_arm.rotation.y, 0.0, 0.001)
+
+
+func test_aim_and_unlock_inherit_the_live_view_without_a_cut_or_reticle_drift() -> void:
+	for aim: bool in [false, true]:
+		for distance: float in [0.58, 1.25, 2.8]:
+			_enemy.position.z = -distance
+			EventBus.lock_on_changed.emit(_enemy)
+			await wait_physics_frames(70)
+			var view := _eye.get_camera_transform()
+			var front := -view.basis.z
+			var previous := view.origin
+			var jump := 0.0
+			var alignment := 1.0
+			if aim:
+				EventBus.aim_changed.emit(true)
+			else:
+				EventBus.lock_on_changed.emit(null)
+			for frame: int in 18:
+				var after := _eye.get_camera_transform()
+				jump = maxf(jump, after.origin.distance_to(previous))
+				alignment = minf(alignment, front.dot(-after.basis.z))
+				previous = after.origin
+				_check_neutral_ray()
+				await get_tree().physics_frame
+			print("handoff ", aim, " at ", distance, " jump ", jump, " alignment ", alignment)
+			assert_lt(jump, 0.76, "no cut on the signal or when the spring updates")
+			assert_gt(alignment, 0.9999, "inherit the last view, no steering after release")
+			EventBus.lock_on_changed.emit(null)
+			EventBus.aim_changed.emit(false)

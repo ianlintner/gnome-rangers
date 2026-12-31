@@ -191,7 +191,7 @@ func _measure_pair() -> void:
 	_tall = 0.0
 	_contact = 0.0
 	if not is_instance_valid(lock_target) or _target == null or aiming or is_mounted():
-		_release_melee_view(not is_instance_valid(lock_target))
+		_release_melee_view()
 		return
 	var delta := lock_target.global_position - _target.global_position
 	var distance := Vector2(delta.x, delta.z).length()
@@ -207,28 +207,26 @@ func _measure_pair() -> void:
 	_contact = (1.0 - smoothstep(0.65, 1.9, distance)) * (1.0 - _tall)
 
 
-## Drop presentation offsets immediately. The bow reads the centre ray in
-## the same tick as aim_changed. Only a defeated or removed target hands
-## its visible direction to free look; deliberate changes keep control yaw.
-func _release_melee_view(keep_view: bool = false) -> void:
-	if keep_view and _arm != null and not is_zero_approx(_arm.rotation.y):
-		if not aiming and _target != null and not is_mounted():
-			# An involuntary drop at contact must not swing the view away from
-			# the fall. Hand the visible ray to free look once, without drift.
-			var front := -camera.global_basis.z
-			yaw = atan2(-front.x, -front.z)
-			pitch = clampf(
-				asin(clampf(front.y, -1.0, 1.0)),
-				deg_to_rad(tuning.pitch_min_degrees),
-				deg_to_rad(tuning.pitch_max_degrees)
-			)
-			rotation.y = yaw
+## Transfer the rendered view once. Both the bow and free look read the
+## centre ray immediately; easing the old melee angles would steer that ray
+## after the user takes control. Riding then eases toward the lock normally.
+func _release_melee_view() -> void:
 	_shoulder = 1.0
+	if _arm == null:
+		return
+	if not is_zero_approx(_arm.rotation.y) or not is_zero_approx(_melee_tilt):
+		var front := -camera.global_basis.z
+		yaw = atan2(-front.x, -front.z)
+		pitch = clampf(
+			asin(clampf(front.y, -1.0, 1.0)),
+			deg_to_rad(tuning.pitch_min_degrees),
+			deg_to_rad(tuning.pitch_max_degrees)
+		)
+		rotation.y = yaw
 	_melee_tilt = 0.0
-	if _arm != null:
-		_arm.rotation.y = 0.0
-		_arm.rotation.x = pitch
-		camera.rotation.y = 0.0
+	_arm.rotation.y = 0.0
+	_arm.rotation.x = pitch
+	camera.rotation.y = 0.0
 
 
 ## Probe the actual swept volume before committing to an orbit. The spring
@@ -360,12 +358,5 @@ static func sanitize_sensitivity(value: Variant) -> float:
 
 func _on_lock_on_changed(target: Node) -> void:
 	if target == null:
-		var defeated := not is_instance_valid(lock_target)
-		if not defeated:
-			var marker := lock_target.get_node_or_null(^"LockOnTarget") as LockOnTarget
-			defeated = (
-				lock_target.is_queued_for_deletion()
-				or (marker != null and (not marker.enabled or marker.is_queued_for_deletion()))
-			)
-		_release_melee_view(defeated)
+		_release_melee_view()
 	lock_target = target as Node3D

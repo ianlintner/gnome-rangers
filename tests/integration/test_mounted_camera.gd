@@ -120,9 +120,16 @@ func test_mounting_releases_the_close_orbit_on_the_first_riding_frame() -> void:
 	EventBus.lock_on_changed.emit(dummy)
 	await wait_physics_frames(48)
 	assert_gt(absf(_camera._arm.rotation.y), 0.35)
+	var previous := _camera.camera.get_camera_transform()
+	var jump := 0.0
+	var alignment := 1.0
 	Input.action_press(&"interact")
 	for tick: int in range(36):
 		await get_tree().physics_frame
+		var view := _camera.camera.get_camera_transform()
+		jump = maxf(jump, view.origin.distance_to(previous.origin))
+		alignment = minf(alignment, view.basis.z.dot(previous.basis.z))
+		previous = view
 		if _camera.is_mounted():
 			break
 	Input.action_release(&"interact")
@@ -130,3 +137,12 @@ func test_mounting_releases_the_close_orbit_on_the_first_riding_frame() -> void:
 	assert_almost_eq(_camera._arm.rotation.y, 0.0, 0.0001)
 	assert_almost_eq(_camera.camera.rotation.y, 0.0, 0.0001)
 	assert_almost_eq(_camera._arm.rotation.x, _camera.pitch, 0.0001)
+	for tick: int in 12:
+		await get_tree().physics_frame
+		var view := _camera.camera.get_camera_transform()
+		jump = maxf(jump, view.origin.distance_to(previous.origin))
+		alignment = minf(alignment, view.basis.z.dot(previous.basis.z))
+		previous = view
+	print("mount from melee jump ", jump, " alignment ", alignment)
+	assert_lt(jump, 0.8, "riding camera blends back from the former view")
+	assert_gt(alignment, 0.98, "no angular cut on mounting")
