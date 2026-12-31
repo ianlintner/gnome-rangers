@@ -30,8 +30,14 @@ var aiming: bool = false
 var shake_strength: float = 0.0
 
 var _target: Node3D = null
+var _shoulder: float = 1.0
+var _melee_tilt: float = 0.0
+var _close: float = 0.0
+var _tall: float = 0.0
+var _contact: float = 0.0
 var _base_arm: float = 0.0
 var _base_fov: float = 65.0
+var _lens := SphereShape3D.new()
 
 @onready var camera: Camera3D = $SpringArm3D/Camera3D
 @onready var _arm: SpringArm3D = $SpringArm3D
@@ -44,6 +50,7 @@ func _ready() -> void:
 	_base_arm = tuning.arm_length
 	_arm.spring_length = _base_arm
 	_arm.margin = tuning.collision_margin
+	_lens.radius = 0.16
 	pitch = deg_to_rad(tuning.default_pitch_degrees)
 	if not target_path.is_empty():
 		set_target(get_node_or_null(target_path) as Node3D)
@@ -65,6 +72,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_measure_pair()
 	if _target != null:
 		var goal: Vector3 = _target.global_position + Vector3.UP * _pivot_height()
 		global_position = global_position.lerp(goal, 1.0 - exp(-tuning.follow_smoothing * delta))
@@ -76,6 +84,7 @@ func _physics_process(delta: float) -> void:
 		look(-stick.x * speed, -stick.y * speed)
 	_ease_aim_framing(delta)
 	_apply_rotation()
+	_guard_shoulder()
 	decay_shake(delta)
 
 
@@ -98,6 +107,7 @@ func decay_shake(delta: float) -> void:
 
 ## Sets the node to follow and snaps the rig onto it.
 func set_target(target: Node3D) -> void:
+	_release_melee_view()
 	_target = target
 	if _target != null:
 		global_position = _target.global_position + Vector3.UP * tuning.pivot_height
@@ -134,6 +144,8 @@ func _frame_lock_target(delta: float) -> void:
 ## Switches over-the-shoulder aim framing on or off (driven by `EventBus.aim_changed`).
 func set_aim_mode(active: bool) -> void:
 	aiming = active
+	if active:
+		_release_melee_view()
 
 
 func _ease_aim_framing(delta: float) -> void:
@@ -141,6 +153,151 @@ func _ease_aim_framing(delta: float) -> void:
 	_arm.spring_length = lerpf(_arm.spring_length, _desired_arm(), blend)
 	camera.h_offset = lerpf(camera.h_offset, _desired_h_offset(), blend)
 	camera.fov = lerpf(camera.fov, tuning.aim_fov if aiming else _base_fov, blend)
+	_ease_melee_framing(blend)
+
+
+## SpringArm3D sweeps its centre line, but bow and saddle framing translate
+## the rendered eye sideways. Limit that translation in world space, including
+## the blend out of aim. Keep lens direction, reticle and control yaw intact.
+func _guard_shoulder() -> void:
+	if absf(camera.h_offset) < 0.001:
+		return
+	var space := get_world_3d().direct_space_state
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape = _arm.shape
+	probe.collision_mask = _arm.collision_mask
+	probe.transform = Transform3D(Basis.IDENTITY, global_position)
+	var back := _arm.global_basis.z
+	probe.motion = back * _arm.spring_length
+	var sweep := space.cast_motion(probe)
+	var distance := _arm.spring_length
+	if not sweep.is_empty() and sweep[0] < 1.0:
+		distance *= sweep[0]
+	# A shaped arm already stops at the safe fraction, with no additional
+	# subtraction for margin. Start the second cast strictly inside its ball:
+	# physics ignores contacts already overlapping the start of a sweep.
+	probe.shape = _lens
+	probe.transform = Transform3D(Basis.IDENTITY, global_position + back * distance)
+	probe.motion = camera.global_basis.x * camera.h_offset
+	var room := space.cast_motion(probe)
+	if not room.is_empty():
+		camera.h_offset *= room[0]
+
+
+## Use the actor's authored focus height, not a boss name, to allow for
+## overhead attacks. Never reframe a manual shot or an unselected opponent.
+func _measure_pair() -> void:
+	_close = 0.0
+	_tall = 0.0
+	_contact = 0.0
+	if not is_instance_valid(lock_target) or _target == null or aiming or is_mounted():
+		_release_melee_view()
+		return
+	var delta := lock_target.global_position - _target.global_position
+	var distance := Vector2(delta.x, delta.z).length()
+	_close = 1.0 - smoothstep(1.65, 5.5, distance)
+	var marker := lock_target.get_node_or_null(^"LockOnTarget") as LockOnTarget
+	if marker != null:
+		var height := marker.get_lock_position().y - lock_target.global_position.y
+		# The overhead windup already starts several metres outside contact.
+		# Ease the extra headroom later than the close-quarters orbit.
+		var nearby := 1.0 - smoothstep(4.5, 9.0, distance)
+		_tall = smoothstep(1.6, 2.6, height) * nearby
+	# Small enemies can actually touch the ranger, well inside attack reach.
+	_contact = (1.0 - smoothstep(0.65, 1.9, distance)) * (1.0 - _tall)
+
+
+## Transfer the rendered view once. Both the bow and free look read the
+## centre ray immediately; easing the old melee angles would steer that ray
+## after the user takes control. Riding then eases toward the lock normally.
+func _release_melee_view() -> void:
+	_shoulder = 1.0
+	if _arm == null:
+		return
+	if not is_zero_approx(_arm.rotation.y) or not is_zero_approx(_melee_tilt):
+		var front := -camera.global_basis.z
+		yaw = atan2(-front.x, -front.z)
+		pitch = clampf(
+			asin(clampf(front.y, -1.0, 1.0)),
+			deg_to_rad(tuning.pitch_min_degrees),
+			deg_to_rad(tuning.pitch_max_degrees)
+		)
+		rotation.y = yaw
+	_melee_tilt = 0.0
+	_arm.rotation.y = 0.0
+	_arm.rotation.x = pitch
+	camera.rotation.y = 0.0
+
+
+## Probe the actual swept volume before committing to an orbit. The spring
+## arm is still the final authority (including during a shoulder change).
+func _clearance(angle: float, tilt: float) -> float:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _arm.shape
+	query.collision_mask = _arm.collision_mask
+	query.transform = Transform3D(Basis.IDENTITY, global_position)
+	var basis := Basis(Vector3.UP, yaw + angle) * Basis(Vector3.RIGHT, pitch - tilt)
+	query.motion = basis.z * _arm.spring_length
+	var sweep := get_world_3d().direct_space_state.cast_motion(query)
+	return sweep[0] if not sweep.is_empty() else 0.0
+
+
+## A clear arm centre can still leave the ranger behind a column. Probe
+## at the player's chest, slightly behind the shoulder, before a roll ends.
+func _cover(side: float) -> float:
+	var chest := _target.global_position + Vector3.UP
+	var reach := get_flat_basis() * Vector3(side * 1.5, 0.0, 0.6)
+	var ray := PhysicsRayQueryParameters3D.create(chest, chest + reach, _arm.collision_mask)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return 0.0
+	return 1.0 - smoothstep(0.45, 1.6, chest.distance_to(hit.position))
+
+
+func _open_orbit(orbit: float, tilt: float, room: float) -> float:
+	# Give tall opponents' overhead attacks a clear foreground at arena cover.
+	var nudge := 0.0
+	if _tall > 0.0:
+		nudge = (_cover(-1.0) - _cover(1.0)) * _tall * room * 0.66
+	var angle := clampf(orbit * _shoulder + nudge, -1.25 * room, 1.25 * room)
+	var fraction := _clearance(angle, tilt)
+	if fraction >= 0.99:
+		return angle
+	# Preserve the same shoulder if we can keep a useful angle by giving
+	# up a little distance. Reserve more distance with a narrow lens.
+	var reserve := lerpf(1.0, 0.85, smoothstep(50.0, 70.0, _base_fov))
+	var smaller := asin(clampf(sin(angle) * fraction / reserve, -1.0, 1.0))
+	if absf(smaller) >= 0.42 * room and _clearance(smaller, tilt) >= 0.78:
+		return smaller
+	# Only swap when the opposite sweep is genuinely open. Retain the
+	# chosen side until unlock to avoid oscillating along a wall.
+	if _clearance(-angle, tilt) >= 0.99:
+		_shoulder = -_shoulder
+		return -angle
+	return smaller
+
+
+func _ease_melee_framing(blend: float) -> void:
+	# Rotate the *swept* arm, never the player's movement basis. A fixed
+	# camera offset can pass through walls and shifts both actors together.
+	var orbit := 0.0
+	var turn := 0.0
+	var tilt := 0.0
+	if _close > 0.0:
+		var offset := lock_target.global_position - _target.global_position
+		var distance := Vector2(offset.x, offset.z).length()
+		var view := get_viewport().get_visible_rect().size
+		var room := clampf(view.x / maxf(1.0, view.y), 0.35, 1.0)
+		orbit = deg_to_rad(tuning.melee_orbit_degrees) * _close * room * (1.0 + 0.22 * _contact)
+		tilt = deg_to_rad(tuning.melee_tilt_degrees) * _close * (1.0 - 0.5 * _tall)
+		orbit = _open_orbit(orbit, tilt, room)
+		# Look partway back across the orbit so each actor gets half the space.
+		var side := distance * sin(orbit)
+		var depth := _arm.get_hit_length() + distance * cos(orbit) * cos(pitch - tilt)
+		turn = -0.5 * atan2(side, depth)
+	_arm.rotation.y = lerpf(_arm.rotation.y, orbit, blend)
+	_melee_tilt = lerpf(_melee_tilt, tilt, blend)
+	camera.rotation.y = lerpf(camera.rotation.y, turn, blend)
 
 
 ## True while the followed player is riding the cat (set from the mounting start to the
@@ -151,7 +308,8 @@ func is_mounted() -> bool:
 
 
 func _pivot_height() -> float:
-	return tuning.pivot_height + (tuning.mounted_pivot_lift if is_mounted() else 0.0)
+	var lift := tuning.mounted_pivot_lift if is_mounted() else tuning.tall_lock_lift * _tall
+	return tuning.pivot_height + lift
 
 
 func _desired_h_offset() -> float:
@@ -166,12 +324,16 @@ func _desired_arm() -> float:
 	var extra: float = tuning.lock_on_extra_arm if is_instance_valid(lock_target) else 0.0
 	if is_mounted():
 		extra = maxf(extra, tuning.mounted_extra_arm)
-	return _base_arm + extra
+	# Keep contact large, but leave room for both silhouettes when the player
+	# chooses a narrow lens. Move the swept arm rather than overriding FOV.
+	var lens := 1.0 - smoothstep(50.0, 70.0, _base_fov)
+	var push_in := (0.4 * _close + 1.05 * _contact) * (1.0 - lens)
+	return _base_arm + extra - push_in + _tall * (1.1 + lens * 1.5)
 
 
 func _apply_rotation() -> void:
 	rotation.y = yaw
-	_arm.rotation.x = pitch
+	_arm.rotation.x = pitch - _melee_tilt
 
 
 ## Update the idle framing even while paused, without changing aim or orientation.
@@ -195,4 +357,6 @@ static func sanitize_sensitivity(value: Variant) -> float:
 
 
 func _on_lock_on_changed(target: Node) -> void:
+	if target == null:
+		_release_melee_view()
 	lock_target = target as Node3D
