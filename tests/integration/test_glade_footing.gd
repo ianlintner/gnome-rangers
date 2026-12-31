@@ -230,27 +230,30 @@ func test_spearman_keeps_a_stance_toe_planted_while_striking() -> void:
 	await _check_planted_strike(SPEAR)
 
 
-func _strike_after_step(scene: PackedScene, airborne: int, index: int) -> void:
+func _strike_after_step(scene: PackedScene, airborne: int, index: int, approach := false) -> void:
 	var mob := scene.instantiate() as MobBase
 	_arena.add_child(mob)
 	var skin := mob.model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	mob.attack_gate = func() -> bool: return false
 	var prey := Node3D.new()
 	_arena.add_child(prey)
-	prey.position = Vector3(0, 0, -1.5)
+	prey.position = Vector3(0, 0, -15.0 if approach else -1.5)
 	await wait_physics_frames(3)
 	mob.engage(prey)
 	await wait_physics_frames(12)
-	mob.state_machine.transition_to(&"Strafe")
+	mob.state_machine.transition_to(&"Approach" if approach else &"Strafe")
 	var toes := ["LeftToes", "RightToes"]
 	await wait_physics_frames(10)
-	for tick in 60:
-		if _point(mob, skin, toes[airborne]).y > 0.12:
+	var leg := 1 - airborne
+	for tick in 90:
+		if _point(mob, skin, toes[airborne]).y > 0.12 and _point(mob, skin, toes[leg]).y < 0.06:
 			break
 		await get_tree().physics_frame
 	assert_gt(_point(mob, skin, toes[airborne]).y, 0.12, "start the attack in midstep")
-	var leg := 1 - airborne
-	var initial := _point(mob, skin, toes[leg])
+	var initial := mob.to_global(_point(mob, skin, toes[leg]))
+	assert_lt(initial.y, 0.06, "hand off with one foot grounded")
+	if approach:
+		assert_lt(mob.get_position_delta().z, -0.01, "handoff from a real forward step")
 	var last := [_point(mob, skin, toes[0]), _point(mob, skin, toes[1]), _point(mob, skin, "Hips")]
 	mob.current_move = mob.base_moves[index]
 	mob.state_machine.transition_to(&"Attack")
@@ -259,6 +262,9 @@ func _strike_after_step(scene: PackedScene, airborne: int, index: int) -> void:
 	var shift := 0.0
 	var minimum := INF
 	var samples := 0
+	var attack := mob.current_move.attack
+	var hit_box := AABB(attack.hit_offset - attack.hit_size * 0.5, attack.hit_size)
+	var connects := false
 	for tick in 140:
 		await get_tree().physics_frame
 		for j in 3:
@@ -266,15 +272,20 @@ func _strike_after_step(scene: PackedScene, airborne: int, index: int) -> void:
 			jump[j] = maxf(jump[j], p.distance_to(last[j]))
 			last[j] = p
 		if mob.runner.is_busy():
-			shift = maxf(shift, initial.distance_to(last[leg]))
+			shift = maxf(shift, initial.distance_to(mob.to_global(last[leg])))
 			if mob.runner.phase == AttackRunner.Phase.ACTIVE:
 				float_y = maxf(float_y, minf(last[0].y, last[1].y))
-				minimum = minf(minimum, _point(mob, skin, "RightHand").y)
+				var contact := _point(mob, skin, "RightHand")
+				minimum = minf(minimum, contact.y)
+				if scene == SPEAR:
+					var blade := mob.model.get_node("Blade") as Node3D
+					contact = mob.to_local(blade.to_global(Vector3.UP * 0.21))
+				connects = connects or hit_box.has_point(contact)
 				samples += 1
 		elif samples > 0:
 			break
 	print(
-		"handoff ",
+		"approach " if approach else "strafe ",
 		mob.base_moves[index].id,
 		" lifted ",
 		airborne,
@@ -286,9 +297,10 @@ func _strike_after_step(scene: PackedScene, airborne: int, index: int) -> void:
 		shift
 	)
 	assert_gt(samples, 0, "observe a real hit window")
+	assert_true(connects, "fist or spear tip still enters the damage volume during the strike")
 	assert_gt(minimum, 0.03, "no punching through the ground")
 	assert_lt(float_y, 0.06, "a shoe supports the windup through impact")
-	assert_lt(shift, 0.075, "keep the actual weight-bearing foot planted, not the raised one")
+	assert_lt(shift, 0.035, "keep the actual weight-bearing foot planted, not the raised one")
 	assert_lt(jump.z, 0.08, "ease the hip height out of a guard step")
 	assert_lt(maxf(jump.x, jump.y), 0.18, "no one-frame snap into or out of an attack")
 	_arena.remove_child(mob)
@@ -305,3 +317,71 @@ func test_spearman_transfers_weight_into_strike_from_either_foot() -> void:
 	for side in 2:
 		for move in 2:
 			await _strike_after_step(SPEAR, side, move)
+
+
+func test_skirmisher_anchors_the_supporting_foot_when_attacking_from_approach() -> void:
+	for side in 2:
+		for move in 3:
+			await _strike_after_step(SKIRMISHER, side, move, true)
+
+
+func test_spearman_anchors_the_supporting_foot_when_attacking_from_approach() -> void:
+	for side in 2:
+		for move in 2:
+			await _strike_after_step(SPEAR, side, move, true)
+
+
+func test_first_natural_attack_and_return_to_travel() -> void:
+	# No forced state or move: let the AI stop a running stride, attack,
+	# then chase or go straight into its next action during recovery.
+	# Changing the launch distance changes which leg is planted or airborne.
+	for distance: float in [7.0, 7.4]:
+		await _chase(SKIRMISHER, &"goblin_heavy", distance)
+	for distance: float in [5.8, 6.0, 6.2, 7.0]:
+		await _chase(SPEAR, &"goblin_spear_lunge", distance)
+
+
+func _chase(scene: PackedScene, expected: StringName, distance: float) -> void:
+	var mob := scene.instantiate() as MobBase
+	_arena.add_child(mob)
+	var skin := mob.model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var prey := Node3D.new()
+	_arena.add_child(prey)
+	prey.position = Vector3(0, 0, -distance)
+	await wait_physics_frames(3)
+	mob.brain.rng.seed = 130
+	mob.engage(prey)
+	var names := ["LeftToes", "RightToes", "Hips"]
+	var previous: Array[Vector3] = []
+	var attack: BossMoveData
+	var jump := Vector3.ZERO
+	var hover := 0.0
+	var hits := 0
+	var after := 0
+	for tick in 370:
+		await get_tree().physics_frame
+		var at: Array[Vector3] = []
+		for bone: String in names:
+			at.append(mob.to_global(_point(mob, skin, bone)))
+		if attack == null and mob.runner.is_busy():
+			attack = mob.current_move
+			assert_eq(attack.id, expected)
+		if attack != null:
+			for j in 3:
+				jump[j] = maxf(jump[j], previous[j].distance_to(at[j]))
+			if after > 0 or not mob.runner.is_busy():
+				after += 1
+				if after >= 32:
+					break
+			elif mob.runner.phase == AttackRunner.Phase.ACTIVE:
+				hits += 1
+				hover = maxf(hover, minf(at[0].y, at[1].y))
+		previous = at
+	assert_gt(hits, 0, "AI reached the hit window")
+	assert_eq(after, 32, "observe the release, not just the impact")
+	assert_lt(hover, 0.06, "at least one boot stays down throughout the hit")
+	assert_lt(maxf(jump.x, jump.y), 0.18, "smooth boot travel through recovery")
+	assert_lt(jump.z, 0.08, "no hip snap returning to travel")
+	_arena.remove_child(mob)
+	mob.free()
+	prey.free()
