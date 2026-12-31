@@ -96,6 +96,35 @@ func test_first_run_leaves_space_for_counters_prompts_boss_and_aim_after_rotatio
 		_visible_text(hud, screen)
 
 
+func test_controller_confirming_new_game_sets_first_lesson_before_another_input() -> void:
+	const TEST_CFG := "user://test_first_joy_lesson.cfg"
+	Settings.configure_for_tests(TEST_CFG)
+	_host.size = Vector2i(480, 320)
+	var game := preload("res://main.tscn").instantiate() as GameFlow
+	game.level_scene = null
+	_host.add_child(game)
+	await _settle()
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_A
+	for pressed: bool in [true, false]:
+		button.pressed = pressed
+		_host.push_input(button, true)
+	await _settle()
+	Settings.configure_for_tests(Settings.DEFAULT_PATH)
+	Settings.discard_test_config(TEST_CFG)
+	assert_eq(game.state_name(), &"playing")
+	var card := game.get_node("HUD/ControlsCard") as ControlsCard
+	for size in ROUTE:
+		_host.size = size
+		await _settle()
+		var copy := _visible_text(card, card.get_global_rect())
+		if size.x < 540 and size.y <= 420:
+			var stacked := "Dismiss A Controls START"
+			assert_eq(copy, stacked if size.x < 452 else "A  Dismiss START  Controls", str(size))
+		elif size.x < 960:
+			assert_string_contains(copy, "A / E  Dismiss")
+
+
 func test_active_pad_glyphs_follow_real_input_not_stick_drift() -> void:
 	var hud := HUD.instantiate() as Hud
 	_host.add_child(hud)

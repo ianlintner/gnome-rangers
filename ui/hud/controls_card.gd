@@ -80,6 +80,7 @@ const MOUSE_BUTTON_GLYPHS := {
 
 var _rows: Dictionary = {}
 var _overlay := false
+var _pad_first := false
 var _compact: CompactControls
 var _dismissed: bool = false
 
@@ -97,7 +98,7 @@ func _ready() -> void:
 	backing.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", backing)
 	if _overlay or not dismiss_on_confirm:
-		_compact = CompactControls.new()
+		_compact = CompactControls.new(_pad_first)
 		add_child(_compact)
 		get_viewport().size_changed.connect(_reflow)
 		_reflow()
@@ -268,8 +269,9 @@ static func short_bindings(keys: String) -> String:
 	return keys
 
 
-func layout_as_hud_overlay() -> void:
+func layout_as_hud_overlay(pad_first := false) -> void:
 	_overlay = true
+	_pad_first = pad_first
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 
 

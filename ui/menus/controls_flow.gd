@@ -8,6 +8,12 @@ const PAUSE_MENU: PackedScene = preload("res://ui/menus/pause.tscn")
 const TITLE_MENU: PackedScene = preload("res://ui/menus/title.tscn")
 
 var _controls_return: StringName = &"paused"
+var _pad := false
+
+
+func _input(event: InputEvent) -> void:
+	# The menu has already consumed the confirmation by the time the lesson exists.
+	_pad = ControlsCard.prefers_pad(event, _pad)
 
 
 func show_gameplay_hints(state: StringName, hud: CanvasLayer) -> void:
@@ -29,7 +35,7 @@ func show_first_run_card(hud: CanvasLayer, enabled: bool) -> void:
 	if settings.seen_tutorial or hud.get_node_or_null("ControlsCard") != null:
 		return
 	var card: ControlsCard = CONTROLS_CARD.instantiate() as ControlsCard
-	card.layout_as_hud_overlay()
+	card.layout_as_hud_overlay(_pad)
 	var prompt := hud.get_node_or_null("PromptPanel") as PromptPanel
 	if prompt != null:
 		prompt.set_lesson_owns_interact(true)

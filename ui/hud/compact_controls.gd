@@ -10,6 +10,10 @@ var _pad := false
 var _overlay := false
 
 
+func _init(pad_first := false) -> void:
+	_pad = pad_first
+
+
 func _ready() -> void:
 	name = "Compact"
 	add_theme_constant_override("separation", 2)
