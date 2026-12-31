@@ -17,6 +17,9 @@ func drive_cat(gallop: bool, aiming: bool = false) -> void:
 func try_dismount() -> bool:
 	if player.flask.is_sipping() or not InputSwallow.just_pressed(&"interact"):
 		return false
+	# Do not cancel a draw or start a step-down when all exits are blocked.
+	if CatBoarding.landing(cat, player) == null:
+		return false
 	return state_machine.transition_to(&"Dismounting")
 
 

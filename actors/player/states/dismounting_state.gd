@@ -14,6 +14,10 @@ func enter(_previous_state_name: StringName = &"") -> void:
 
 
 func physics_update(delta: float) -> void:
+	if player.mount != null:
+		# The exit closed on entry. Never locomote a still-attached rider.
+		state_machine.transition_to(&"Mounted")
+		return
 	player.locomote(Vector3.ZERO, player.stats.deceleration, delta)
 	_remaining -= delta
 	if _remaining <= 0.0:
