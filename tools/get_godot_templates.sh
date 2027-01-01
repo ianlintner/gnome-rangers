@@ -33,9 +33,9 @@ TEMPLATES_ROOT="${GODOT_TEMPLATES_DIR:-$(default_templates_root)}"
 CACHE_DIR="${GODOT_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/gnome-rangers/godot}"
 FORCE=0
 
-# Committed SHA512 digest from github.com/godotengine/godot-builds 4.7.2-stable SHA512-SUMS.txt
-PINNED_TAG="4.7.2-stable"
-PINNED_SHA512="ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079"
+# Committed SHA512 digest from github.com/godotengine/godot-builds 4.8-stable SHA512-SUMS.txt
+PINNED_TAG="4.8-stable"
+PINNED_SHA512="1a9f118018565249d83751c9278940b08c1c00bf5c02951a55741a122cefed497fe7178832ec3818b3887f7adab03b0e4f07b0526080325292d2a08679f7e307"
 
 while [ $# -gt 0 ]; do
 	case "$1" in

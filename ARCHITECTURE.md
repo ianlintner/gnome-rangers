@@ -7,7 +7,7 @@ PR and explain why.
 
 ## Engine and language
 
-- Godot **4.7.2-stable** (pinned in `tools/godot-version.txt`), standard build. Forward+ renderer,
+- Godot **4.8-stable** (pinned in `tools/godot-version.txt`), standard build. Forward+ renderer,
   Jolt physics.
 - **GDScript only**, fully typed (`var hp: int`, typed function signatures, typed signals,
   typed arrays). Project setting `untyped_declaration` is a warning promoted to an error.
