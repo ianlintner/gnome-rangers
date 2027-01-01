@@ -33,7 +33,7 @@ Godot 4.8) is the "Later" list in [`PLAN.md`](PLAN.md#later-not-on-the-board-unt
 
 ## Requirements
 
-- Godot **4.7.2-stable** standard build (pinned in `tools/godot-version.txt`;
+- Godot **4.8-stable** standard build (pinned in `tools/godot-version.txt`;
   `tools/get_godot.sh` installs it)
 - A Vulkan-capable GPU for the real game (Forward+ renderer); tests run headless without one
 - Python 3.10+ for `gdtoolkit` (`requirements-dev.txt`) and the asset tools
@@ -74,7 +74,7 @@ the Input Map editor if you rebind.
 
 ## Stack
 
-- Godot **4.7.2-stable** (standard build), typed GDScript, Forward+ renderer, Jolt physics
+- Godot **4.8-stable** (standard build), typed GDScript, Forward+ renderer, Jolt physics
 - GUT for unit and integration tests; gdtoolkit (`gdlint`, `gdformat`) for lint and formatting
 - 3D assets generated with [Meshy](https://www.meshy.ai/), with Blender (headless) for cleanup and
   quadruped rigging, plus CC0 assets from Quaternius, Kenney, Poly Haven and ambientCG

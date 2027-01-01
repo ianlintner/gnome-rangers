@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the Godot build this repository is pinned to.
 #
-# Reads tools/godot-version.txt (e.g. "4.7.2-stable"), downloads the official
+# Reads tools/godot-version.txt (e.g. "4.8-stable"), downloads the official
 # linux x86_64 build from github.com/godotengine/godot-builds, verifies it
 # against that release's published SHA512-SUMS.txt, and installs it to
 # ~/.local/bin/godot. Idempotent: when the pinned version is already installed
@@ -71,7 +71,7 @@ echo "get_godot.sh: installing Godot $TAG into $INSTALL_DIR"
 mkdir -p "$CACHE_DIR" "$INSTALL_DIR"
 
 zip_path="$CACHE_DIR/$ASSET"
-sums_path="$CACHE_DIR/SHA512-SUMS.txt"
+sums_path="$CACHE_DIR/SHA512-SUMS-${TAG}.txt"
 
 download() {
 	local url="$1" dest="$2"

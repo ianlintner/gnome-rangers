@@ -147,7 +147,7 @@ $GODOT_HEAD_INCLUDE
 		document.addEventListener(type, unlockAudio, true);
 	}
 
-	// Godot 4.7.2 calls canvas.requestPointerLock() without catching its Promise; guard both
+	// Godot 4.7.2+ calls canvas.requestPointerLock() without catching its Promise; guard both
 	// engine and shell requests so gamepad-only starts or post-Escape cooldowns never raise
 	// unhandled rejections.
 	const nativeRequestPointerLock = canvas.requestPointerLock?.bind(canvas);
